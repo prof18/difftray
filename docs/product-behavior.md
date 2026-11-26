@@ -86,7 +86,8 @@ target changes. While the file list is collapsed, navigation covers every file, 
 the rail does.
 
 Two toggles at the end of the field, drawn with the review-state glyphs, show only
-unreviewed or only reviewed files; pressing the active one again shows every file.
+unreviewed or only reviewed files; the active one also shows its word, and pressing
+it again shows every file.
 A file changed after review counts as unreviewed. The review state combines with
 the text, steers navigation and the advance after a mark the same way, and resets
 with it. With no matching rows, "Clear filter" resets both.

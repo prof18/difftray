@@ -23,7 +23,8 @@ one folder together with its review state.
   review state filter.
 - Two toggles at the end of the field, drawn with the rows' review-state glyphs,
   narrow the rows to unreviewed or to reviewed files; pressing the active one
-  again shows every file. They sit inside the field rather than in a row of their
+  again shows every file. The active toggle also shows its word (Unreviewed or
+  Reviewed), because the glyphs alone did not say what they filter. They sit inside the field rather than in a row of their
   own so the file list keeps its height. A file changed after review counts as
   unreviewed. The review state combines with the text, steers navigation and the
   advance after a mark like the text does, shows in the match count, and resets

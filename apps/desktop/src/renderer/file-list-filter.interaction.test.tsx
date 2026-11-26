@@ -99,6 +99,15 @@ describe("FileFilterField", () => {
     );
   });
 
+  it("names the active review state next to its glyph", () => {
+    renderField({ review: "all" });
+    expect(reviewToggle("Show reviewed files only").textContent).toBe("");
+
+    renderField({ review: "reviewed" });
+    expect(reviewToggle("Show reviewed files only").textContent).toBe("Reviewed");
+    expect(reviewToggle("Show unreviewed files only").textContent).toBe("");
+  });
+
   it("turns a review state on, switches it, and turns it back off", () => {
     const onReviewChange = vi.fn();
     renderField({ onReviewChange, review: "all" });

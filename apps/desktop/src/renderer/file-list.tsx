@@ -737,6 +737,7 @@ export function FileFilterField({
               type="button"
             >
               <Icon size={14} strokeWidth={1.4} aria-hidden />
+              {active ? <span aria-hidden>{toggle.activeLabel}</span> : null}
             </button>
           );
         })}
@@ -745,12 +746,14 @@ export function FileFilterField({
   );
 }
 
+// The active toggle names its state, so the narrowed list reads without a hover.
 const reviewFilterToggles: readonly {
+  readonly activeLabel: string;
   readonly label: string;
   readonly value: Exclude<ReviewFilter, "all">;
 }[] = [
-  { label: "Show unreviewed files only", value: "unreviewed" },
-  { label: "Show reviewed files only", value: "reviewed" }
+  { activeLabel: "Unreviewed", label: "Show unreviewed files only", value: "unreviewed" },
+  { activeLabel: "Reviewed", label: "Show reviewed files only", value: "reviewed" }
 ];
 
 export function FileFilterEmpty({
