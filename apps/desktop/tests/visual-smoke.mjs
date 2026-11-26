@@ -438,6 +438,7 @@ try {
   await window.getByRole("button", { name: "Mark reviewed" }).click();
   await expectFileReviewState(window, "tracked.txt", "reviewed");
   await expectProjectTabSummary(window, "visual-repo", "1/5");
+  await expectReviewStateFilterResets(window);
   await window.waitForTimeout(250);
   await window.screenshot({
     fullPage: true,
@@ -1099,6 +1100,36 @@ async function expectProjectTabsScrollable(window) {
     element.style.removeProperty("max-width");
     element.scrollLeft = 0;
   });
+}
+
+async function expectReviewStateFilterResets(window) {
+  const reviewFilter = window.getByRole("group", { name: "Review state filter" });
+  const filterInput = window.getByRole("textbox", { name: "Filter files" });
+  const pendingRow = window.getByRole("button", { name: /schema\.generated\.ts/ });
+
+  await reviewFilter.getByRole("button", { name: "Show reviewed files only" }).click();
+  await pendingRow.waitFor({ state: "detached", timeout: 10_000 });
+  await window
+    .getByRole("button", { name: /tracked\.txt modified/ })
+    .waitFor({ timeout: 10_000 });
+  await filterInput.fill("zzz-no-match");
+  await window
+    .getByText("No reviewed files match “zzz-no-match”", { exact: true })
+    .waitFor({ timeout: 10_000 });
+  await window.getByRole("button", { name: "Clear filter", exact: true }).click();
+  await pendingRow.waitFor({ timeout: 10_000 });
+
+  if ((await filterInput.inputValue()) !== "") {
+    throw new Error("Clear filter left text in the file filter");
+  }
+
+  const reviewedPressed = await reviewFilter
+    .getByRole("button", { name: "Show reviewed files only" })
+    .getAttribute("aria-pressed");
+
+  if (reviewedPressed !== "false") {
+    throw new Error("Clear filter left the reviewed files toggle on");
+  }
 }
 
 async function expectFileReviewState(window, filename, state) {

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   fileFilterForScope,
   fileFilterScope,
-  filterFilesByQuery
+  filterFilesByQuery,
+  filterFilesByReviewState,
+  type FileFilterState
 } from "./file-list-filter.js";
 
 const files = [
@@ -51,6 +53,30 @@ describe("filterFilesByQuery", () => {
   });
 });
 
+describe("filterFilesByReviewState", () => {
+  const reviewFiles = [
+    { invalidated: false, path: "pending.ts", reviewed: false },
+    { invalidated: false, path: "reviewed.ts", reviewed: true },
+    { invalidated: true, path: "changed-after-review.ts", reviewed: true }
+  ];
+
+  it("returns the same list for All", () => {
+    expect(filterFilesByReviewState(reviewFiles, "all")).toBe(reviewFiles);
+  });
+
+  it("counts files changed after review as unreviewed", () => {
+    expect(
+      filterFilesByReviewState(reviewFiles, "unreviewed").map((file) => file.path)
+    ).toEqual(["pending.ts", "changed-after-review.ts"]);
+  });
+
+  it("keeps only files that are still reviewed", () => {
+    expect(
+      filterFilesByReviewState(reviewFiles, "reviewed").map((file) => file.path)
+    ).toEqual(["reviewed.ts"]);
+  });
+});
+
 describe("fileFilterScope", () => {
   it("changes with the project and the review target", () => {
     const workingTree = fileFilterScope("project-1", { kind: "working_tree" });
@@ -68,19 +94,33 @@ describe("fileFilterScope", () => {
 
 describe("fileFilterForScope", () => {
   it("keeps a filter typed for the current scope", () => {
-    const filter = { query: "list", scope: "a" };
+    const filter: FileFilterState = { query: "list", review: "all", scope: "a" };
 
     expect(fileFilterForScope(filter, "a")).toBe(filter);
   });
 
   it("drops a filter for another scope so it does not return later", () => {
-    const filter = { query: "list", scope: "a" };
+    const filter: FileFilterState = { query: "list", review: "all", scope: "a" };
 
-    expect(fileFilterForScope(filter, "b")).toEqual({ query: "", scope: "b" });
+    expect(fileFilterForScope(filter, "b")).toEqual({
+      query: "",
+      review: "all",
+      scope: "b"
+    });
+  });
+
+  it("drops a review state filter for another scope", () => {
+    const filter: FileFilterState = { query: "", review: "reviewed", scope: "a" };
+
+    expect(fileFilterForScope(filter, "b")).toEqual({
+      query: "",
+      review: "all",
+      scope: "b"
+    });
   });
 
   it("keeps an empty filter without creating a new state object", () => {
-    const filter = { query: "", scope: "a" };
+    const filter: FileFilterState = { query: "", review: "all", scope: "a" };
 
     expect(fileFilterForScope(filter, "b")).toBe(filter);
   });

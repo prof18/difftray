@@ -11,6 +11,8 @@ import {
 import {
   Check,
   ChevronDown,
+  Circle,
+  CircleCheck,
   ExternalLink,
   FolderOpen,
   GitBranch,
@@ -32,6 +34,7 @@ import {
 
 import styles from "./file-list.module.css";
 import { ContextMenu } from "./context-menu.js";
+import type { ReviewFilter } from "./file-list-filter.js";
 import { ChangeTypeTile, ReviewStateGlyph, reviewStateLabel } from "./file-state.js";
 import {
   fileListRowHeight,
@@ -628,22 +631,27 @@ function filterCommitOptions(
 }
 
 export function FileFilterField({
+  filtering,
   inputRef,
   matchCount,
   onQueryChange,
+  onReviewChange,
   onSubmit,
   query,
+  review,
   totalCount
 }: {
+  /** True while the text or the review state narrows the list. */
+  readonly filtering: boolean;
   readonly inputRef: React.RefObject<HTMLInputElement | null>;
   readonly matchCount: number;
   readonly onQueryChange: (query: string) => void;
+  readonly onReviewChange: (review: ReviewFilter) => void;
   readonly onSubmit: () => void;
   readonly query: string;
+  readonly review: ReviewFilter;
   readonly totalCount: number;
 }): React.JSX.Element {
-  const filtering = query.trim().length > 0;
-
   return (
     <div className={styles.fileFilter} data-filtering={filtering}>
       <Search className={styles.fileFilterIcon} size={14} strokeWidth={1.4} aria-hidden />
@@ -679,43 +687,95 @@ export function FileFilterField({
           <span className={styles.fileFilterCount} aria-live="polite">
             <span>{matchCount}</span> of {totalCount}
           </span>
-          <button
-            aria-label="Clear filter"
-            className={styles.fileFilterClear}
-            onClick={() => {
-              onQueryChange("");
-              inputRef.current?.focus();
-            }}
-            title="Clear filter"
-            type="button"
-          >
-            <X size={14} strokeWidth={1.4} aria-hidden />
-          </button>
+          {query.length > 0 ? (
+            <button
+              aria-label="Clear text filter"
+              className={styles.fileFilterClear}
+              onClick={() => {
+                onQueryChange("");
+                inputRef.current?.focus();
+              }}
+              title="Clear text filter"
+              type="button"
+            >
+              <X size={14} strokeWidth={1.4} aria-hidden />
+            </button>
+          ) : null}
         </>
       ) : (
         <kbd className={styles.fileFilterShortcut} aria-hidden>
           ⌘F
         </kbd>
       )}
+      <div
+        aria-label="Review state filter"
+        className={styles.fileFilterReview}
+        role="group"
+      >
+        {reviewFilterToggles.map((toggle) => {
+          const active = toggle.value === review;
+          const Icon = toggle.value === "reviewed" ? CircleCheck : Circle;
+
+          return (
+            <button
+              aria-label={toggle.label}
+              aria-pressed={active}
+              className={styles.fileFilterReviewToggle}
+              data-active={active}
+              data-review={toggle.value}
+              key={toggle.value}
+              onClick={(event) => {
+                // Pressing the active toggle again shows every file.
+                onReviewChange(active ? "all" : toggle.value);
+                // A focused button would swallow the j/k file shortcuts, so a
+                // pointer click hands focus back; keyboard activation keeps it.
+                if (event.detail > 0) {
+                  event.currentTarget.blur();
+                }
+              }}
+              title={toggle.label}
+              type="button"
+            >
+              <Icon size={14} strokeWidth={1.4} aria-hidden />
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }
 
+const reviewFilterToggles: readonly {
+  readonly label: string;
+  readonly value: Exclude<ReviewFilter, "all">;
+}[] = [
+  { label: "Show unreviewed files only", value: "unreviewed" },
+  { label: "Show reviewed files only", value: "reviewed" }
+];
+
 export function FileFilterEmpty({
   onClear,
-  query
+  query,
+  review
 }: {
   readonly onClear: () => void;
   readonly query: string;
+  readonly review: ReviewFilter;
 }): React.JSX.Element {
   return (
     <div className={styles.fileFilterEmpty}>
-      <span>No files match “{query.trim()}”</span>
+      <span>{fileFilterEmptyMessage(query.trim(), review)}</span>
       <button className={styles.fileFilterEmptyButton} onClick={onClear} type="button">
         Clear filter
       </button>
     </div>
   );
+}
+
+function fileFilterEmptyMessage(query: string, review: ReviewFilter): string {
+  const files = review === "all" ? "files" : `${review} files`;
+
+  return query.length > 0 ? `No ${files} match “${query}”` : `No ${files}`;
 }
 
 export function CollapsedRail({
@@ -801,6 +861,9 @@ export function FileList({
   const contextSelectedPathRef = useRef<string | undefined>(undefined);
   const currentSelectedPathRef = useRef(selectedPath);
   const shouldMoveFileListFocusRef = useRef(false);
+  // The row that last held focus. A review state filter can remove that row
+  // before the next file is selected, which leaves focus on the body.
+  const focusedRowPathRef = useRef<string | undefined>(undefined);
   const [scrollTop, setScrollTop] = useState(0);
   const [contextMenu, setContextMenu] = useState<{
     readonly disabled: boolean;
@@ -940,7 +1003,17 @@ export function FileList({
   useLayoutEffect(() => {
     const listElement = listRef.current;
 
-    if (!listElement || !selectedPath || !shouldMoveFileListFocusRef.current) {
+    const focusedRowPath = focusedRowPathRef.current;
+    const focusedRowRemoved =
+      document.activeElement === document.body &&
+      focusedRowPath !== undefined &&
+      !files.some((file) => file.path === focusedRowPath);
+
+    if (
+      !listElement ||
+      !selectedPath ||
+      (!shouldMoveFileListFocusRef.current && !focusedRowRemoved)
+    ) {
       return;
     }
 
@@ -959,6 +1032,16 @@ export function FileList({
   return (
     <div
       className={styles.fileList}
+      onBlur={(event) => {
+        if (event.relatedTarget !== null) {
+          focusedRowPathRef.current = undefined;
+        }
+      }}
+      onFocus={(event) => {
+        if (event.target instanceof HTMLButtonElement) {
+          focusedRowPathRef.current = event.target.dataset.filePath;
+        }
+      }}
       onScroll={(event) => {
         setScrollTop(event.currentTarget.scrollTop);
         closeContextMenu();

@@ -79,6 +79,71 @@ describe("FileFilterField", () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
+  it("shows the count without a clear button when only the review filter is on", () => {
+    renderField({ filtering: true, matchCount: 2, query: "" });
+
+    expect(container.textContent).toContain("2 of 40");
+    expect(clearButton()).toBeUndefined();
+  });
+
+  it("shows two review state toggles with the active one pressed", () => {
+    renderField({ review: "unreviewed" });
+
+    const group = container.querySelector('[role="group"]');
+    expect(group?.getAttribute("aria-label")).toBe("Review state filter");
+    expect(reviewToggle("Show unreviewed files only").getAttribute("aria-pressed")).toBe(
+      "true"
+    );
+    expect(reviewToggle("Show reviewed files only").getAttribute("aria-pressed")).toBe(
+      "false"
+    );
+  });
+
+  it("turns a review state on, switches it, and turns it back off", () => {
+    const onReviewChange = vi.fn();
+    renderField({ onReviewChange, review: "all" });
+    act(() => {
+      reviewToggle("Show reviewed files only").click();
+    });
+    expect(onReviewChange).toHaveBeenLastCalledWith("reviewed");
+
+    renderField({ onReviewChange, review: "reviewed" });
+    act(() => {
+      reviewToggle("Show unreviewed files only").click();
+    });
+    expect(onReviewChange).toHaveBeenLastCalledWith("unreviewed");
+
+    renderField({ onReviewChange, review: "unreviewed" });
+    act(() => {
+      reviewToggle("Show unreviewed files only").click();
+    });
+    expect(onReviewChange).toHaveBeenLastCalledWith("all");
+  });
+
+  it("gives focus back after a pointer click so file shortcuts keep working", () => {
+    renderField();
+    const toggle = reviewToggle("Show unreviewed files only");
+    toggle.focus();
+
+    act(() => {
+      toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }));
+    });
+
+    expect(document.activeElement).not.toBe(toggle);
+  });
+
+  it("keeps focus on a toggle after keyboard activation", () => {
+    renderField();
+    const toggle = reviewToggle("Show unreviewed files only");
+    toggle.focus();
+
+    act(() => {
+      toggle.dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 0 }));
+    });
+
+    expect(document.activeElement).toBe(toggle);
+  });
+
   it("exposes the input through a ref", () => {
     const inputRef = createRef<HTMLInputElement>();
     renderField({ inputRef });
@@ -96,7 +161,10 @@ describe("FileFilterField", () => {
           matchCount={40}
           onQueryChange={vi.fn()}
           onSubmit={vi.fn()}
+          filtering={(props.query ?? "").trim().length > 0}
+          onReviewChange={vi.fn()}
           query=""
+          review="all"
           totalCount={40}
           {...props}
         />
@@ -114,10 +182,23 @@ describe("FileFilterField", () => {
     return element;
   }
 
+  function reviewToggle(label: string): HTMLButtonElement {
+    const toggle = container.querySelector<HTMLButtonElement>(
+      `button[aria-label="${label}"]`
+    );
+
+    if (!toggle) {
+      throw new Error(`Missing toggle: ${label}`);
+    }
+
+    return toggle;
+  }
+
   function clearButton(): HTMLButtonElement | undefined {
     return (
-      container.querySelector<HTMLButtonElement>('button[aria-label="Clear filter"]') ??
-      undefined
+      container.querySelector<HTMLButtonElement>(
+        'button[aria-label="Clear text filter"]'
+      ) ?? undefined
     );
   }
 
@@ -142,7 +223,7 @@ describe("FileFilterEmpty", () => {
     const onClear = vi.fn();
 
     act(() => {
-      root.render(<FileFilterEmpty onClear={onClear} query="zzz" />);
+      root.render(<FileFilterEmpty onClear={onClear} query="zzz" review="all" />);
     });
 
     expect(container.textContent).toContain("No files match “zzz”");
@@ -152,6 +233,34 @@ describe("FileFilterEmpty", () => {
     });
 
     expect(onClear).toHaveBeenCalledTimes(1);
+
+    act(() => {
+      root.unmount();
+    });
+    container.remove();
+  });
+});
+
+describe("FileFilterEmpty messages", () => {
+  it.each([
+    ["unreviewed", "", "No unreviewed files"],
+    ["unreviewed", "x", "No unreviewed files match “x”"],
+    ["reviewed", "", "No reviewed files"],
+    ["reviewed", "   ", "No reviewed files"],
+    ["reviewed", "x", "No reviewed files match “x”"],
+    ["all", "x", "No files match “x”"]
+  ] as const)("says %s with query %j: %s", (review, query, message) => {
+    (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT =
+      true;
+    const container = document.createElement("div");
+    document.body.appendChild(container);
+    const root = createRoot(container);
+
+    act(() => {
+      root.render(<FileFilterEmpty onClear={vi.fn()} query={query} review={review} />);
+    });
+
+    expect(container.querySelector("span")?.textContent).toBe(message);
 
     act(() => {
       root.unmount();

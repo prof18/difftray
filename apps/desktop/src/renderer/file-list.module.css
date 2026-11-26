@@ -436,6 +436,34 @@
   height: 22px;
 }
 
+.fileFilterReview {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 2px;
+}
+
+.fileFilterReviewToggle {
+  composes: iconButton from "./styles/buttons.module.css";
+  border: 1px solid transparent;
+  color: var(--text-dim);
+}
+
+.fileFilter .fileFilterReviewToggle {
+  width: 22px;
+  height: 22px;
+}
+
+.fileFilterReviewToggle[data-active="true"] {
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+  color: var(--text);
+}
+
+.fileFilterReviewToggle[data-active="true"][data-review="reviewed"] {
+  color: var(--ok);
+}
+
 .fileFilterEmpty {
   display: flex;
   min-height: 0;

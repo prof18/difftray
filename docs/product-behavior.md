@@ -78,12 +78,18 @@ Progress counts the reviewed visible files out of all visible reviewable files.
 
 The filter field above the rows narrows the list to paths containing every
 space-separated term, ignoring case ([0044](decisions/0044-file-list-filter.md)).
-`Cmd+F` focuses it, `Enter` opens the first match, and `Escape` clears it, then
-leaves the field. While a filter is on, file navigation keys and the advance after
+`Cmd+F` focuses it, `Enter` opens the first match, and `Escape` clears the text,
+then leaves the field. While a filter is on, file navigation keys and the advance after
 marking a file reviewed stay within the matching rows; the header count and
 progress still cover the whole diff. A filter is dropped when the project or review
 target changes. While the file list is collapsed, navigation covers every file, as
 the rail does.
+
+Two toggles at the end of the field, drawn with the review-state glyphs, show only
+unreviewed or only reviewed files; pressing the active one again shows every file.
+A file changed after review counts as unreviewed. The review state combines with
+the text, steers navigation and the advance after a mark the same way, and resets
+with it. With no matching rows, "Clear filter" resets both.
 
 With the file list hidden, a narrow rail keeps one mark per file showing its
 review state; each mark opens its file, names it for assistive technology, and the

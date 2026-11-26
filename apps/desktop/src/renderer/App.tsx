@@ -42,7 +42,9 @@ import {
   fileFilterForScope,
   fileFilterScope,
   filterFilesByQuery,
-  type FileFilterState
+  filterFilesByReviewState,
+  type FileFilterState,
+  type ReviewFilter
 } from "./file-list-filter.js";
 import {
   DriftToast,
@@ -215,7 +217,11 @@ export function App(): React.JSX.Element {
     readonly DroppedRepositoryPreviewView[]
   >([]);
   const [fileListCollapsed, setFileListCollapsed] = useState(false);
-  const [fileFilter, setFileFilter] = useState<FileFilterState>({ query: "", scope: "" });
+  const [fileFilter, setFileFilter] = useState<FileFilterState>({
+    query: "",
+    review: "all",
+    scope: ""
+  });
   const [fileListWidth, setFileListWidth] = useState(340);
   const [hasBootstrapped, setHasBootstrapped] = useState(false);
   const [loadingDiffPath, setLoadingDiffPath] = useState<string | undefined>();
@@ -902,13 +908,21 @@ export function App(): React.JSX.Element {
   }
 
   const fileFilterQuery = scopedFileFilter.query;
+  const fileReviewFilter = scopedFileFilter.review;
+  const fileFilterActive =
+    fileFilterQuery.trim().length > 0 || fileReviewFilter !== "all";
   const listedFiles = useMemo(
-    () => filterFilesByQuery(visibleFiles, fileFilterQuery),
-    [fileFilterQuery, visibleFiles]
+    () =>
+      filterFilesByReviewState(
+        filterFilesByQuery(visibleFiles, fileFilterQuery),
+        fileReviewFilter
+      ),
+    [fileFilterQuery, fileReviewFilter, visibleFiles]
   );
   // The collapsed rail shows every file, so navigation does too while it is shown.
   const navigationFiles = fileListCollapsed ? visibleFiles : listedFiles;
   const navigationFilterQuery = fileListCollapsed ? "" : fileFilterQuery;
+  const navigationReviewFilter = fileListCollapsed ? "all" : fileReviewFilter;
 
   const selectedFile =
     visibleFiles.find((file) => file.path === selectedPath) ?? visibleFiles[0];
@@ -3007,7 +3021,23 @@ export function App(): React.JSX.Element {
   }
 
   function setFileFilterQuery(query: string): void {
-    setFileFilter({ query, scope: currentFileFilterScope });
+    setFileFilter({
+      query,
+      review: scopedFileFilter.review,
+      scope: currentFileFilterScope
+    });
+  }
+
+  function setFileReviewFilter(review: ReviewFilter): void {
+    setFileFilter({
+      query: scopedFileFilter.query,
+      review,
+      scope: currentFileFilterScope
+    });
+  }
+
+  function clearFileFilter(): void {
+    setFileFilter({ query: "", review: "all", scope: currentFileFilterScope });
   }
 
   function focusFileFilter(): void {
@@ -3081,8 +3111,12 @@ export function App(): React.JSX.Element {
       )
     };
     const optimisticNextPath =
-      nextPendingPath(optimisticWorkspace, optimisticFile.path, navigationFilterQuery) ??
-      visiblePathOrFirst(optimisticWorkspace, optimisticFile.path);
+      nextPendingPath(
+        optimisticWorkspace,
+        optimisticFile.path,
+        navigationFilterQuery,
+        navigationReviewFilter
+      ) ?? visiblePathOrFirst(optimisticWorkspace, optimisticFile.path);
 
     nextReviewNavigationPerformanceIdRef.current = actionId;
     reviewNavigationPerformanceRef.current = {
@@ -3155,8 +3189,12 @@ export function App(): React.JSX.Element {
       const userSelectedPath = selectedPathRef.current;
       const nextPath =
         userSelectedPath === optimisticFile.path
-          ? (nextPendingPath(nextWorkspace, optimisticFile.path, navigationFilterQuery) ??
-            visiblePathOrFirst(nextWorkspace, optimisticFile.path))
+          ? (nextPendingPath(
+              nextWorkspace,
+              optimisticFile.path,
+              navigationFilterQuery,
+              navigationReviewFilter
+            ) ?? visiblePathOrFirst(nextWorkspace, optimisticFile.path))
           : visiblePathOrFirst(nextWorkspace, userSelectedPath);
 
       logRendererPerformance("review.mark.ipc_result", {
@@ -4225,19 +4263,21 @@ export function App(): React.JSX.Element {
                   pending={reviewNotePending || loadState === "loading"}
                 />
                 <FileFilterField
+                  filtering={fileFilterActive}
                   inputRef={fileFilterInputRef}
                   matchCount={listedFiles.length}
                   onQueryChange={setFileFilterQuery}
+                  onReviewChange={setFileReviewFilter}
                   onSubmit={openFirstFilteredFile}
                   query={fileFilterQuery}
+                  review={fileReviewFilter}
                   totalCount={visibleFiles.length}
                 />
-                {listedFiles.length === 0 && fileFilterQuery.trim().length > 0 ? (
+                {listedFiles.length === 0 && fileFilterActive ? (
                   <FileFilterEmpty
-                    onClear={() => {
-                      setFileFilterQuery("");
-                    }}
+                    onClear={clearFileFilter}
                     query={fileFilterQuery}
+                    review={fileReviewFilter}
                   />
                 ) : (
                   <FileList

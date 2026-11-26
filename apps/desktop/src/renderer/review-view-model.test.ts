@@ -48,6 +48,20 @@ describe("workspace file selection helpers", () => {
     expect(nextPendingPath(workspace, "src/a.ts", "nothing")).toBeUndefined();
   });
 
+  it("only advances within the review state filter", () => {
+    const workspace = reviewWorkspace([
+      reviewFile("a.ts", { reviewed: true }),
+      reviewFile("b.ts", { reviewed: false }),
+      reviewFile("c.ts", { reviewed: false })
+    ]);
+
+    expect(nextPendingPath(workspace, "a.ts", "", "unreviewed")).toBe("b.ts");
+    expect(nextPendingPath(workspace, "a.ts", "", "unreviewed")).toBe(
+      nextPendingPath(workspace, "a.ts", "", "all")
+    );
+    expect(nextPendingPath(workspace, "a.ts", "", "reviewed")).toBeUndefined();
+  });
+
   it("keeps a visible preferred path or falls back to the first visible file", () => {
     const workspace = reviewWorkspace([
       reviewFile("hidden.ts", { visible: false }),

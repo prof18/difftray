@@ -17,9 +17,17 @@ one folder together with its review state.
   focuses it, expanding a collapsed file list first.
 - A file matches when its path contains every space-separated term, ignoring
   case. Rows keep their order and their file-state markers.
-- `Enter` opens the first match, `Escape` clears the filter, and a second
-  `Escape` leaves the field. With no matches, the list says so and offers to clear
-  the filter.
+- `Enter` opens the first match. `Escape` clears the text, and with no text it
+  leaves the field; the field's clear button also clears only the text. With no
+  matches, the list says so, and its "Clear filter" resets both the text and the
+  review state filter.
+- Two toggles at the end of the field, drawn with the rows' review-state glyphs,
+  narrow the rows to unreviewed or to reviewed files; pressing the active one
+  again shows every file. They sit inside the field rather than in a row of their
+  own so the file list keeps its height. A file changed after review counts as
+  unreviewed. The review state combines with the text, steers navigation and the
+  advance after a mark like the text does, shows in the match count, and resets
+  with the text when the project or review target changes.
 - While a filter is on, `j`/`k` and the arrow keys step through the matching rows
   only, and marking a file reviewed advances to the next unreviewed match. With no
   unreviewed match left, the reviewed file stays selected.

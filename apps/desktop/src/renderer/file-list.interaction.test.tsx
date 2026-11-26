@@ -232,6 +232,42 @@ describe("FileList context menu", () => {
     expect(container.querySelector('[role="menu"]')).toBeNull();
   });
 
+  it("moves focus to the next selected row when the focused row leaves the list", () => {
+    renderFileList();
+    act(() => {
+      fileButton("first.ts").focus();
+    });
+
+    // A review state filter drops the marked row before the next file is selected.
+    renderFileList({ files: [reviewFile("src/second.ts")] });
+    expect(document.activeElement).toBe(document.body);
+
+    renderFileList({
+      files: [reviewFile("src/second.ts")],
+      selectedPath: "src/second.ts"
+    });
+
+    expect(document.activeElement).toBe(fileButton("second.ts"));
+  });
+
+  it("does not take focus back after the user moved it out of the list", () => {
+    const outsideButton = document.createElement("button");
+    document.body.appendChild(outsideButton);
+    renderFileList();
+    act(() => {
+      fileButton("first.ts").focus();
+      outsideButton.focus();
+    });
+
+    renderFileList({
+      files: [reviewFile("src/second.ts")],
+      selectedPath: "src/second.ts"
+    });
+
+    expect(document.activeElement).toBe(outsideButton);
+    outsideButton.remove();
+  });
+
   it("does not auto-scroll a partially visible row selected by context menu", () => {
     const files = [reviewFile("src/first.ts"), reviewFile("src/second.ts")];
     const onSelect = (path: string): void => {
