@@ -17,6 +17,21 @@ function rule(css: string, selector: string): string {
 }
 
 describe("file list css", () => {
+  // At the 220px minimum pane the active review word pushed the second toggle
+  // past the field's edge; the word now gives way before the controls do.
+  it("lets the active review word shrink instead of overflowing the field", () => {
+    expect(rule(fileList, ".fileFilterInput")).toContain("min-width: 0;");
+    expect(rule(fileList, ".fileFilterReview")).toContain("min-width: 0;");
+    expect(rule(fileList, ".fileFilterReview")).toContain("flex: 0 1 auto;");
+    const active = rule(
+      fileList,
+      '.fileFilter .fileFilterReviewToggle[data-active="true"]'
+    );
+    expect(active).toContain("min-width: 0;");
+    expect(active).toContain("flex-shrink: 1;");
+    expect(rule(fileList, ".fileFilterReviewWord")).toContain("text-overflow: ellipsis;");
+  });
+
   // The selected row sat 6px from the sidebar's edges while Add review notes above
   // it sits 10px in, so the highlight looked shifted against the button.
   it("insets file rows like the review notes button above them", () => {

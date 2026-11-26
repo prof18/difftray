@@ -737,7 +737,11 @@ export function FileFilterField({
               type="button"
             >
               <Icon size={14} strokeWidth={1.4} aria-hidden />
-              {active ? <span aria-hidden>{toggle.activeLabel}</span> : null}
+              {active ? (
+                <span aria-hidden className={styles.fileFilterReviewWord}>
+                  {toggle.activeLabel}
+                </span>
+              ) : null}
             </button>
           );
         })}

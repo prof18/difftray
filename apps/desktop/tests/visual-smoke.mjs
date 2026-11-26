@@ -1113,6 +1113,10 @@ async function expectReviewStateFilterResets(window) {
     .getByRole("button", { name: /tracked\.txt modified/ })
     .waitFor({ timeout: 10_000 });
   await filterInput.fill("zzz-no-match");
+  await expectReviewTogglesInsideFilterField(window);
+  await window.screenshot({
+    path: path.join(artifactsDir, "desktop-review-filter-narrow.png")
+  });
   await window
     .getByText("No reviewed files match “zzz-no-match”", { exact: true })
     .waitFor({ timeout: 10_000 });
@@ -1129,6 +1133,24 @@ async function expectReviewStateFilterResets(window) {
 
   if (reviewedPressed !== "false") {
     throw new Error("Clear filter left the reviewed files toggle on");
+  }
+}
+
+// The smoke run leaves the file pane at its 220px minimum, where the active
+// review word once pushed the last toggle past the field's edge.
+async function expectReviewTogglesInsideFilterField(window) {
+  const field = await window
+    .locator("div", { has: window.getByRole("textbox", { name: "Filter files" }) })
+    .last()
+    .boundingBox();
+  const toggle = await window
+    .getByRole("button", { name: "Show reviewed files only" })
+    .boundingBox();
+
+  if (!field || !toggle || toggle.x + toggle.width > field.x + field.width + 0.5) {
+    throw new Error(
+      `Review toggle overflows the filter field: ${JSON.stringify({ field, toggle })}`
+    );
   }
 }
 
