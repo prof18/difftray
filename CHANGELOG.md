@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+### Improved
+
+- Keep commit reviews after an amend, a fixup or a restack: reviewed files, comments
+  and the review note move to the rewritten commit, and the selected commit follows
+  it.
+- Comments whose code changed stay visible in an Outdated group, and the agent gets
+  them with a note to check that they still apply.
+
 ## 0.0.20 - 2026-11-26
 
 ### Added

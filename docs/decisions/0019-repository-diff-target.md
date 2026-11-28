@@ -48,7 +48,9 @@ Positive:
 
 - Branch review state remains isolated through the existing branch review target
   identity.
-- Commit review state is isolated through commit and parent commit identity.
+- Commit review state is isolated through commit and parent commit identity. When
+  a reviewed commit is amended or restacked, its feedback moves to the rewrite; see
+  ADR 0050.
 - Repositories can keep different base refs without global settings churn.
 - All local and remote branch refs are listed directly in the repository UI, while
   commits are capped to a recent window.

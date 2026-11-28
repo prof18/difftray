@@ -189,6 +189,19 @@ with `target_changed`, `diff_changed`, or `dismissed` reasons. Every feedback pa
 reports the current overall note (or explicit null), its independent `noteVersion`,
 and `inactiveCount`. No read marks a finding handled.
 
+On a commit review, a line or file comment whose code changed after a rewrite stays
+active as outdated ([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)).
+Feedback items flag it with `outdated: true`; it keeps its path, side and lines. The
+prompt report prints "Code changed since this comment; verify it still applies."
+before an outdated item's attribution and body, and uses the comment's stored excerpt
+as its context, so the agent checks it against the current code before acting. Learn
+reports give an outdated comment on the current target the status `diff_changed`.
+Explicit selectors such
+as `--commit <sha>` read exactly that commit: an old commit that was rewritten shows
+without the feedback that moved to its rewrite. With the selected target, an inspect
+first follows a rewritten selected commit to its rewrite, unless an agent open is
+still waiting for its acknowledgement.
+
 `review export --format prompt` writes only the report text to stdout. `--json` or
 `--format json` writes a versioned result envelope. Export metadata reports the
 feedback version, inactive count and reviewed-path cap: reports list up to 100 visible

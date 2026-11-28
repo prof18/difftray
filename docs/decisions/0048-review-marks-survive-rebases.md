@@ -20,7 +20,8 @@ vanish after routine branch upkeep.
   name and the head ref name. A working-tree lineage covers the project, the target
   kind and the head branch name. The id is a SHA-256 prefixed with
   `difftray-review-lineage-v1`. Commit targets and targets without a head branch name
-  (a detached head) have no lineage.
+  (a detached head) have no lineage. Commit reviews follow rewrites through
+  [ADR 0050](0050-commit-reviews-follow-rewrites.md), not through a lineage.
 - **Content fingerprint.** A mark also stores the file's content fingerprint: the
   diff-summary hash without the review target, prefixed with
   `difftray-file-content-v1`. A file keeps its review across targets only while its
@@ -53,9 +54,10 @@ vanish after routine branch upkeep.
   slow unmark could finish after a later mark and delete it.
 - **No backfill.** Marks written before this decision have no lineage id or
   fingerprint. They keep working for their own target and do not carry over.
-- **Comments and notes.** Line and file comments stay per target. Review notes keep
-  their existing SHA-independent scope from `createReviewNoteScopeId`; this decision
-  does not change them.
+- **Comments and notes.** Line and file comments stay per target. Superseded for
+  commit reviews by [ADR 0050](0050-commit-reviews-follow-rewrites.md). Review
+  notes keep their existing SHA-independent scope from `createReviewNoteScopeId`;
+  this decision does not change them.
 
 ## Consequences
 

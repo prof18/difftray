@@ -111,6 +111,19 @@ offer Restore). Both fields are omitted for clients without the capability, so
 already-shipped clients with strict workspace parsing keep working. The legacy
 `GET /companion/v1/projects/:projectId/comments` route stays line-comment only.
 
+Commit reviews that follow amends and restacks
+([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)) add no wire field and
+no capability. The desktop never sends outdated comments or file comments as
+records: the server drops them from workspace views and comment lists, and removes
+the desktop-only `outdated` key from a comment it returns after an edit. The comment
+report is the desktop's report text, so it lists them with their warning, as the
+agent prompt does. The server never sends the desktop's `followedCommit` notice. The desktop-only fields are declared in
+`apps/desktop/src/shared/desktop-review-views.ts`, not in
+`packages/companion-protocol`, so the wire format is unchanged. When the selected
+commit follows its rewrite, connected phones get `workspace_changed` with reason
+`diff_target`, and a workspace read that started under the old selection is read
+again.
+
 ## Authenticated API
 
 Authenticated routes use the real HTTP path, but the logical method and body are

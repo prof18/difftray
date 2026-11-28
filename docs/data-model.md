@@ -91,6 +91,9 @@ review_targets (
   head_ref_sha text,
   merge_base_sha text,
   head_kind text not null,
+  anchor_branch text,
+  anchor_tip_sha text,
+  rewritten_to_sha text,
   created_at text not null,
   last_used_at text not null,
   unique(project_id, mode, base_ref_name, base_ref_sha, head_ref_name, head_ref_sha, merge_base_sha, head_kind)
@@ -126,6 +129,19 @@ For branch review:
 - `head_ref_name` is the current branch name when available
 - `head_ref_sha` is the resolved `HEAD`
 - `merge_base_sha` is `git merge-base base_ref HEAD`
+
+For single commit review (`mode` is `commit`), the row also stores the commit and its
+parent, and three columns let the review follow amends and restacks
+([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)):
+
+- `anchor_branch` is the local branch the commit review belongs to, chosen on the
+  first load with no anchor and never changed afterwards. It is null when no local
+  branch contains the commit.
+- `anchor_tip_sha` is the branch tip the last time a load saw the commit on that
+  branch. Loads move it forward by compare-and-set only.
+- `rewritten_to_sha` is the commit this review handed its feedback to after a
+  rewrite. The `review_targets_rewritten_to_idx` index covers
+  `(project_id, rewritten_to_sha)`.
 
 ### review_marks
 
@@ -169,6 +185,7 @@ review_comments (
   line_end integer not null,
   body text not null,
   excerpt_json text,
+  outdated_at text,
   created_at text not null,
   updated_at text not null
 )
@@ -180,10 +197,18 @@ old/left side.
 Inline review comments are separate from `review_marks`. A file can be reviewed
 with comments still present, and comment export does not change reviewed state.
 
-Comments are active only while `review_target_id`, `path`, and `diff_hash` match
-the current file diff. When a diff changes, old comments are kept for auditability
-but are hidden from the active review UI and omitted from the ready-made agent
-prompt.
+For branch and working-tree reviews, comments are active only while
+`review_target_id`, `path`, and `diff_hash` match the current file diff. When a diff
+changes, old comments are kept for auditability but are hidden from the active
+review UI and omitted from the ready-made agent prompt.
+
+For commit reviews, a comment whose `diff_hash` is not the file's current hash is
+re-anchored on load: it moves to the lines its stored excerpt matches, with the new
+hash. A comment that does not match takes the current hash, keeps its lines and
+gets `outdated_at`. An outdated comment stays active: the desktop shows it in an
+outdated group, the agent prompt lists it with a warning, and the phone does not
+receive it. Comments of a rewritten commit move to its rewrite (see
+[review_feedback_moves](#review_feedback_moves)).
 
 ### review_file_comments
 
@@ -197,15 +222,20 @@ review_file_comments (
   diff_hash text not null,
   body text not null,
   excerpt_json text,
+  outdated_at text,
   created_at text not null,
   updated_at text not null
 )
 ```
 
-Whole-file comments follow the same active rule as `review_comments`: a file
-comment is active only while its `review_target_id` is the current target and its
-`diff_hash` matches the current file diff. Stale file comments are kept, not
-deleted. Within a file, the agent prompt lists file comments before line comments.
+Whole-file comments follow the same active rule as `review_comments`. For branch and
+working-tree reviews, a file comment is active only while its `review_target_id` is
+the current target and its `diff_hash` matches the current file diff. For commit
+reviews, a file comment carried to a rewritten commit takes the new hash; it gets
+`outdated_at` unless the file's content is unchanged or its stored patch excerpt
+equals the current patch with hunk headers ignored. Stale file comments are kept,
+not deleted. Within a file, the agent prompt lists file comments before line
+comments.
 
 ### review_notes
 
@@ -231,7 +261,8 @@ survives new commits:
   HEAD).
 - Branch comparison: project + base ref name + head branch name (same detached
   fallback).
-- Single commit: project + commit SHA.
+- Single commit: project + commit SHA. When the commit is rewritten, the note moves
+  to the scope of the paired rewrite if that scope has no note yet.
 
 A note is active when it exists and `dismissed_at` is null. Only an active note
 is included in the agent prompt, under "Overall review notes" before the
@@ -258,6 +289,33 @@ record whether they were cut. Capture is best effort: when the diff cannot be re
 as text, or its hash changed during the save, the column stays null and the save
 still succeeds. Rows written before excerpts existed are null; learn reports try to
 recover their text from Git.
+
+### review_feedback_moves
+
+```sql
+review_feedback_moves (
+  id text primary key,
+  project_id text not null references projects(id) on delete cascade,
+  kind text not null check (kind in ('mark', 'comment', 'file_comment', 'note')),
+  item_id text not null,
+  from_json text not null,
+  to_json text not null,
+  moved_at text not null
+)
+```
+
+Every move of a mark, comment, file comment or note between commit reviews, and
+every re-anchor of a comment, writes one row. `from_json` and `to_json` hold the
+columns that changed, before and after. A mark merged into an existing mark of the
+destination is deleted; its row keeps the whole deleted mark in `from_json`, so a
+wrong pairing can be restored by hand. The `review_feedback_moves_item_idx` index
+covers `(project_id, item_id)`.
+
+Moves run in one transaction per source review and bump the project feedback
+revision once. The update triggers on the comment and note tables also bump it when
+a row's target, diff hash, lines, `outdated_at` or note scope changes. They do not
+name `excerpt_json`, which a move rewrites when a comment's lines shift; the move
+functions bump the revision themselves.
 
 ### repository_learn_cursors
 
@@ -396,6 +454,16 @@ a later edit to a committed or reverted file starts unreviewed. Unmarking
 deletes the exact mark and every lineage mark with the same path and current
 fingerprint. Mark and unmark for one project run one after another in the main
 process. See [ADR 0048](decisions/0048-review-marks-survive-rebases.md).
+
+Commit targets have no lineage. A commit review follows an amend, fixup or restack
+by pairing the rewritten commit on its anchor branch instead, and moves its marks,
+comments, file comments and note to the rewrite. A moved mark keeps its reviewed
+state when its file's content fingerprint or per-file patch identity is unchanged.
+The patch identity is the SHA-256 of the file's `git diff-tree -p -M` patch without
+`index` lines and with hunk headers reduced to `@@`, prefixed with
+`difftray-file-patch-v1`; carriage returns stay part of it. Re-anchoring and
+outdated comments apply to commit reviews only. See
+[ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md).
 
 ## Rename Behavior
 

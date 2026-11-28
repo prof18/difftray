@@ -49,6 +49,18 @@ per project, and an agent `open` can apply a target too. Difftray never fetches;
 base refs are local refs. Switching target selects a different review target, so
 files can show a different reviewed state.
 
+A commit review belongs to the local branch that held the commit when it was first
+loaded. When that branch is rewritten by an amend, a fixup or a restack, Difftray
+pairs the reviewed commit with its rewrite and moves the review's marks, comments,
+file comments and note to the new commit. When the selected commit was rewritten,
+the selection follows it and the desktop shows "Now showing \<new short SHA\>,
+rewritten from \<old short SHA\>"; a paired phone reloads on the new commit. A
+selection by `HEAD`, a branch name or a short SHA never follows, and neither does a
+commit still on its branch. No follow runs while an agent open is waiting for its
+acknowledgement, and explicit agent reads never follow. Merge and root commits,
+squashes, renamed branches and rewrites that drop more than 30 commits from the
+branch do not carry ([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)).
+
 ## Files
 
 The file list shows modified, added, untracked, deleted and renamed files, with
@@ -127,6 +139,11 @@ makes the file unreviewed. After a rebase or a commit on the same branch, a file
 stays reviewed when neither its base version nor its branch version changed. A file
 the rebase changed, including a file that the base branch also edited, shows the
 changed-after-review marker ([ADR 0048](decisions/0048-review-marks-survive-rebases.md)).
+A commit review carried to its rewrite keeps a file reviewed while the commit's own
+change to it is the same apart from line numbers and blob ids, so a file that only a
+lower branch of the stack edited elsewhere stays reviewed after a restack; any other
+change to the file shows the changed-after-review marker
+([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)).
 The main process re-checks the
 hash before storing a mark and rejects a stale one. Paths are part of the hash, so
 a rename does not inherit the old path's reviewed state.
@@ -136,15 +153,25 @@ manual file selection while that advance is pending cancels it.
 
 ## Feedback
 
-| Kind         | Scope                                                                                                                             | Lifetime                                                    |
-| ------------ | --------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------- |
-| Line comment | A line or line range on one diff side                                                                                             | Shown while the file's diff hash matches                    |
-| File comment | A whole file                                                                                                                      | Shown while the file's diff hash matches                    |
-| Review note  | One per review context: the head branch for working tree reviews, base and head for branch reviews, the commit for commit reviews | Survives new commits; can be dismissed, restored or deleted |
+| Kind         | Scope                                                                                                                             | Lifetime                                                                                           |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| Line comment | A line or line range on one diff side                                                                                             | Shown while the file's diff hash matches; on commit reviews, follows its code or shows as outdated |
+| File comment | A whole file                                                                                                                      | Shown while the file's diff hash matches; on commit reviews, follows its code or shows as outdated |
+| Review note  | One per review context: the head branch for working tree reviews, base and head for branch reviews, the commit for commit reviews | Survives new commits and commit rewrites; can be dismissed, restored or deleted                    |
 
 The exact scope rules are in [`data-model.md`](data-model.md). People write feedback
 on the desktop and on paired phones; agents write it through the CLI, and agent
 feedback carries attribution.
+
+On a commit review, a comment whose code moved follows it: Difftray finds its stored
+lines, with their context, in the current diff and moves the comment there. A
+comment or file comment whose code changed becomes outdated. Outdated comments show
+in a collapsed "Outdated (n)" group above the file's comments, each with the code it
+was written against and a delete button, and they stay until deleted. The agent
+report keeps them, with "Code changed since this comment; verify it still applies."
+before each one, and the phone does not show them. Branch and working-tree comments
+are hidden once their file's diff changes
+([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)).
 
 Feedback keeps the code context it was written against. Saving a line comment stores
 the commented lines with a few lines around them, a file comment stores the file's
