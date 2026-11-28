@@ -725,3 +725,42 @@ describe("pairFromRangePairing", () => {
     ).resolves.toBeNull();
   });
 });
+
+describe("Git calls spared on the hot path", () => {
+  it("skips the shallow check when the caller already knows the answer", async () => {
+    const fixture = stackFixture();
+    const tip = fixture.git("rev-parse", "b2");
+    const spy = vi.spyOn(gitCommand, "gitOutputOrNull");
+    const shallowChecks = () =>
+      spy.mock.calls.filter(([, args]) => args.includes("--is-shallow-repository"))
+        .length;
+
+    const { newC1 } = amendAndRestack(fixture);
+    await commitContainment(fixture.repo, fixture.c1, newC1, { shallow: false });
+    expect(shallowChecks()).toBe(0);
+    await commitContainment(fixture.repo, fixture.c2, tip);
+    expect(shallowChecks()).toBe(1);
+    spy.mockRestore();
+  });
+
+  it("answers a candidate that cannot pair without running Git", async () => {
+    const fixture = stackFixture();
+    const spy = vi.spyOn(gitCommand, "gitOutputOrNull");
+
+    await expect(
+      pairFromRangePairing(
+        fixture.repo,
+        {
+          pairs: new Map<string, string>(),
+          leftOnly: new Set([fixture.c3]),
+          rightOnly: new Set<string>(),
+          leftCount: 1,
+          rightCount: 1
+        },
+        { commitSha: fixture.c2, oldTipSha: fixture.c3, newTipSha: fixture.c1 }
+      )
+    ).resolves.toBeNull();
+    expect(spy).not.toHaveBeenCalled();
+    spy.mockRestore();
+  });
+});

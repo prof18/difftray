@@ -126,6 +126,41 @@ describe("preload event parsers", () => {
     ).toBeUndefined();
   });
 
+  it("parses a selection follow event", () => {
+    const event = {
+      projectId: "project-1",
+      projectPath: "/repo",
+      reasons: ["selection_followed"],
+      sequence: 5
+    };
+    expect(parseProjectChangedEvent(event)).toEqual(event);
+  });
+
+  it("parses the follow a selection follow event reports and drops a malformed one", () => {
+    const followed = {
+      fromShortSha: "aaaaaaaaaaaa",
+      occurrenceId: `${"b".repeat(40)}@1`,
+      toShortSha: "bbbbbbbbbbbb",
+      toSha: "b".repeat(40)
+    };
+    const event = {
+      followed,
+      projectId: "project-1",
+      projectPath: "/repo",
+      reasons: ["selection_followed"],
+      sequence: 5
+    };
+    expect(parseProjectChangedEvent(event)).toEqual(event);
+    expect(
+      parseProjectChangedEvent({ ...event, followed: { ...followed, toSha: 4 } })
+    ).toEqual({
+      projectId: "project-1",
+      projectPath: "/repo",
+      reasons: ["selection_followed"],
+      sequence: 5
+    });
+  });
+
   it("parses project load progress events and ignores malformed optional fields", () => {
     expect(
       parseProjectLoadProgress({

@@ -82,8 +82,18 @@ import {
   shouldDismissWorktreePickerForProjectRemoval,
   shouldReloadWorkspaceAfterProjectChange,
   shouldRefreshCachedWorkspaceAfterTabSwitch,
-  shouldApplySilentWorkspaceRefresh
+  shouldApplySilentWorkspaceRefresh,
+  canApplyLoadedFileDiff,
+  isFollowDestinationShown,
+  shouldHoldProjectChangeForReplay,
+  shouldReplayProjectChange
 } from "./workspace-refresh.js";
+import {
+  followNoticeMessage,
+  followNoticeToShow,
+  isStoredNoticeFor,
+  type StoredFollowNotice
+} from "./follow-notice.js";
 import type {
   WorkspaceLoadTarget,
   WorkspaceScopedCompletion
@@ -204,6 +214,21 @@ export function App(): React.JSX.Element {
   const [reviewNoteEditing, setReviewNoteEditing] = useState(false);
   const [reviewNotePending, setReviewNotePending] = useState(false);
   const [commentToast, setCommentToast] = useState<string | undefined>();
+  // Follow notices already shown, by occurrence: optimistic updates and cached
+  // tabs repeat an old workspace, which must not show its notice again.
+  const shownFollowNoticesRef = useRef(new Set<string>());
+  // A selection_followed event for the active project that a load, an overlay
+  // or an agent open held back, replayed once the workspace is idle again.
+  const pendingFollowReplayRef = useRef<
+    { readonly projectId: string; readonly followed?: FollowedSelection } | undefined
+  >(undefined);
+  // The notice of a replayed or already shown follow, for a workspace that lands
+  // on its commit after the main process stopped returning followedCommit.
+  const [storedFollowNotice, setStoredFollowNotice] = useState<
+    StoredFollowNotice | undefined
+  >();
+  // Re-renders when an agent open settles, so a held follow replay drains.
+  const [, setAgentOpenSettledCount] = useState(0);
   const [companionPairing, setCompanionPairing] =
     useState<CompanionPairingStateView | null>(null);
   const [companionState, setCompanionState] =
@@ -298,9 +323,14 @@ export function App(): React.JSX.Element {
   );
   const worktreeLabelsChangedHandlerRef = useRef<() => void>(() => undefined);
   const agentSelectionRef = useRef(
-    createAgentOpenSelection((ack) => {
-      void window.difftray.acknowledgeAgentOpen(ack).catch(() => undefined);
-    })
+    createAgentOpenSelection(
+      (ack) => {
+        void window.difftray.acknowledgeAgentOpen(ack).catch(() => undefined);
+      },
+      () => {
+        setAgentOpenSettledCount((count) => count + 1);
+      }
+    )
   );
   useEffect(() => {
     if (workspace)
@@ -431,6 +461,7 @@ export function App(): React.JSX.Element {
   function clearUnavailableDisplayedWorkspaceAfterNull(
     targetProjectId: string | undefined
   ): void {
+    clearPendingFollowReplay(targetProjectId);
     if (
       shouldClearUnavailableDisplayedWorkspace(
         targetProjectId,
@@ -578,6 +609,25 @@ export function App(): React.JSX.Element {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    const notice = followNoticeToShow(
+      workspace,
+      storedFollowNotice,
+      shownFollowNoticesRef.current
+    );
+
+    if (storedFollowNotice && isStoredNoticeFor(workspace, storedFollowNotice)) {
+      setStoredFollowNotice(undefined);
+    }
+
+    if (!notice) {
+      return;
+    }
+
+    shownFollowNoticesRef.current.add(notice.occurrenceId);
+    setCommentToast(followNoticeMessage(notice));
+  }, [storedFollowNotice, workspace]);
 
   useEffect(() => {
     if (!commentToast) {
@@ -1202,6 +1252,7 @@ export function App(): React.JSX.Element {
 
       try {
         const loadedDiff = await window.difftray.loadFileDiff({
+          expectedReviewTargetId: reviewTargetId,
           path: filePath,
           projectId
         });
@@ -1214,8 +1265,7 @@ export function App(): React.JSX.Element {
 
         if (
           !canApplyWorkspaceScopedCompletion(completion) ||
-          currentWorkspace?.project.id !== projectId ||
-          currentWorkspace.reviewTarget.id !== reviewTargetId
+          !canApplyLoadedFileDiff(currentWorkspace, { projectId, reviewTargetId })
         ) {
           return currentWorkspace;
         }
@@ -1340,6 +1390,52 @@ export function App(): React.JSX.Element {
     worktreePickerProject,
     workspace
   ]);
+
+  // Replays a selection follow that arrived during a load or while an overlay
+  // was open, once the workspace is idle again.
+  useEffect(() => {
+    const pending = pendingFollowReplayRef.current;
+
+    if (!pending) {
+      return;
+    }
+
+    const pendingProjectId = pending.projectId;
+
+    if (
+      pending.followed &&
+      isFollowDestinationShown(workspace, pendingProjectId, pending.followed.toSha)
+    ) {
+      pendingFollowReplayRef.current = undefined;
+      setStoredFollowNotice({ projectId: pendingProjectId, notice: pending.followed });
+      return;
+    }
+
+    if (
+      !shouldReplayProjectChange(
+        projectChangeRefreshState(pendingProjectId),
+        true,
+        agentSelectionRef.current.isPending()
+      )
+    ) {
+      return;
+    }
+
+    pendingFollowReplayRef.current = undefined;
+    if (pending.followed)
+      setStoredFollowNotice({ projectId: pendingProjectId, notice: pending.followed });
+    void runWorkspaceLoad(
+      () => window.difftray.loadProject(pendingProjectId),
+      selectedFile?.path,
+      {
+        detail: "The selected commit was rewritten",
+        title: "Refreshing repository"
+      },
+      undefined,
+      0,
+      pendingProjectId
+    );
+  });
 
   useEffect(() => {
     return window.difftray.onProjectLoadProgress((progress) => {
@@ -2132,12 +2228,22 @@ export function App(): React.JSX.Element {
     );
   }
 
+  /** Drops a held follow replay of a project that closed or vanished. */
+  function clearPendingFollowReplay(projectId: string | undefined): void {
+    if (
+      projectId !== undefined &&
+      pendingFollowReplayRef.current?.projectId === projectId
+    )
+      pendingFollowReplayRef.current = undefined;
+  }
+
   async function removeProjectTab(
     projectId: string,
     title: string,
     remove: () => Promise<readonly RecentProjectView[]>,
     options: { readonly pinTitle?: boolean } = {}
   ): Promise<void> {
+    clearPendingFollowReplay(projectId);
     const recentProjectsRequestId = ++recentProjectsRefreshRequestRef.current;
     const { closingActiveProject, displayedProjectClosed } = projectTabRemovalDisposition(
       workspaceRef.current?.project.id,
@@ -2439,6 +2545,7 @@ export function App(): React.JSX.Element {
   }
 
   function handleProjectClosed({ projectId, reason }: ProjectClosedEvent): void {
+    clearPendingFollowReplay(projectId);
     if (
       shouldIgnoreProjectClosedEvent({
         displayedProjectId: workspaceRef.current?.project.id,
@@ -2542,27 +2649,57 @@ export function App(): React.JSX.Element {
     }
   }
 
+  function projectChangeRefreshState(eventProjectId: string) {
+    return {
+      activeProjectId: workspace?.project.id,
+      droppedRepositoryPreviewOpen: droppedRepositoryPreview.length > 0,
+      eventProjectId,
+      externalDropActive,
+      loadState,
+      paletteOpen,
+      repositoryPickerOpen,
+      settingsOpen,
+      worktreePickerOpen: worktreePickerProject !== undefined
+    };
+  }
+
   async function handleProjectChanged(event: ProjectChangedEvent): Promise<void> {
     workspaceCacheRef.current.delete(event.projectId);
     invalidateProjectReviewSummary(event.projectId);
+    const refreshState = projectChangeRefreshState(event.projectId);
+
+    const { followed } = event;
+
+    if (
+      followed &&
+      isFollowDestinationShown(workspace, event.projectId, followed.toSha)
+    ) {
+      if (pendingFollowReplayRef.current?.projectId === event.projectId)
+        pendingFollowReplayRef.current = undefined;
+      setStoredFollowNotice({ projectId: event.projectId, notice: followed });
+      return;
+    }
+
+    const agentOpenPending = agentSelectionRef.current.isPending();
+
+    if (shouldHoldProjectChangeForReplay(event.reasons, refreshState, agentOpenPending)) {
+      pendingFollowReplayRef.current = {
+        projectId: event.projectId,
+        ...(followed ? { followed } : {})
+      };
+      // A reload now would turn the agent open busy; the replay waits for it.
+      if (agentOpenPending) return;
+    }
 
     if (loadState === "loading") {
       return;
     }
 
-    if (
-      shouldReloadWorkspaceAfterProjectChange({
-        activeProjectId: workspace?.project.id,
-        droppedRepositoryPreviewOpen: droppedRepositoryPreview.length > 0,
-        eventProjectId: event.projectId,
-        externalDropActive,
-        loadState,
-        paletteOpen,
-        repositoryPickerOpen,
-        settingsOpen,
-        worktreePickerOpen: worktreePickerProject !== undefined
-      })
-    ) {
+    if (shouldReloadWorkspaceAfterProjectChange(refreshState)) {
+      if (pendingFollowReplayRef.current?.projectId === event.projectId)
+        pendingFollowReplayRef.current = undefined;
+      if (followed)
+        setStoredFollowNotice({ projectId: event.projectId, notice: followed });
       await runWorkspaceLoad(
         () => window.difftray.loadProject(event.projectId),
         selectedFile?.path,

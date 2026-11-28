@@ -199,4 +199,27 @@ describe("agent open acknowledgement", () => {
     await flush();
     expect(s.send).not.toHaveBeenCalled();
   });
+  it("holds follows from enqueue until acknowledgement", async () => {
+    const s = setup();
+    s.coordinator.rendererReady(7);
+    expect(s.coordinator.isOpening()).toBe(false);
+    const result = s.coordinator.open({ requestId: "one", prepare: s.prepare });
+    expect(s.coordinator.isOpening()).toBe(true);
+    await flush();
+    expect(s.coordinator.isOpening()).toBe(true);
+    s.ack();
+    await result;
+    expect(s.coordinator.isOpening()).toBe(false);
+  });
+  it("releases the follow hold after a timeout", async () => {
+    vi.useFakeTimers();
+    const s = setup();
+    const result = s.coordinator.open({ requestId: "one", prepare: s.prepare });
+    const failure = expect(result).rejects.toMatchObject({ code: "request_timeout" });
+    expect(s.coordinator.isOpening()).toBe(true);
+    await flush();
+    await vi.advanceTimersByTimeAsync(100);
+    await failure;
+    expect(s.coordinator.isOpening()).toBe(false);
+  });
 });

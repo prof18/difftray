@@ -206,6 +206,41 @@ describe("project workspace views", () => {
     ).toBeNull();
   });
 
+  it("writes a follow as followedCommit and leaves it out otherwise", () => {
+    const input = {
+      comments: [],
+      fileComments: [],
+      files: [reviewFileStateWithSummary("src/App.tsx", { diffHash: "hash-1" })],
+      progress: { reviewedVisibleFiles: 0, totalVisibleReviewableFiles: 1 },
+      project: {
+        createdAt: "2026-01-01T00:00:00.000Z",
+        id: "project-1",
+        name: "Difftray",
+        path: "/repo/difftray",
+        updatedAt: "2026-01-01T00:00:00.000Z"
+      },
+      reviewNote: null,
+      reviewTarget: {
+        commitSha: "b".repeat(40),
+        commitShortSha: "b".repeat(12),
+        headSha: "b".repeat(40),
+        kind: "commit",
+        parentSha: "c".repeat(40),
+        projectId: "project-1"
+      } satisfies ReviewTarget,
+      reviewTargetId: "target-1"
+    };
+    const followed = {
+      fromShortSha: "a".repeat(12),
+      toShortSha: "b".repeat(12),
+      toSha: "b".repeat(40),
+      occurrenceId: `${"b".repeat(40)}@1`
+    };
+
+    expect(reviewWorkspaceView({ ...input, followed }).followedCommit).toEqual(followed);
+    expect("followedCommit" in reviewWorkspaceView(input)).toBe(false);
+  });
+
   it("keeps only comments for the active target and current diff hash", () => {
     expect(
       activeReviewCommentViews(

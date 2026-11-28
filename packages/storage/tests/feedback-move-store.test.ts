@@ -349,6 +349,37 @@ describe("commit review anchors and links", () => {
     storage.close();
   });
 
+  it("moves an anchor tip only from the tip the caller read", () => {
+    const { storage } = openSeeded();
+    const newerTip = "e".repeat(40);
+    expect(
+      storage.updateReviewTargetAnchorTip(sourceTarget.id, {
+        expectedTipSha: null,
+        tipSha: oldCommit
+      })
+    ).toBe(false);
+    storage.initReviewTargetAnchor(sourceTarget.id, { branch: "b1", tipSha: oldCommit });
+
+    expect(
+      storage.updateReviewTargetAnchorTip(sourceTarget.id, {
+        expectedTipSha: oldCommit,
+        tipSha: newerTip
+      })
+    ).toBe(true);
+    // An older load that read oldCommit must not overwrite the newer tip.
+    expect(
+      storage.updateReviewTargetAnchorTip(sourceTarget.id, {
+        expectedTipSha: oldCommit,
+        tipSha: newCommit
+      })
+    ).toBe(false);
+    expect(storage.getReviewTarget(sourceTarget.id)).toMatchObject({
+      anchorBranch: "b1",
+      anchorTipSha: newerTip
+    });
+    storage.close();
+  });
+
   it("initializes an anchor only when none is stored", () => {
     const { storage } = openSeeded();
     expect(
@@ -1301,12 +1332,96 @@ describe("applying a commit carry", () => {
     expect(feedbackRevision(filename)).toBe(beforeReplay);
 
     storage.setReviewTargetRewrittenTo(destinationTarget.id, "c".repeat(40));
-    const beforeClear = feedbackRevision(filename);
+    const beforeRetry = feedbackRevision(filename);
     expect(storage.applyCommitCarry(empty)).toBe(true);
+    expect(storage.getReviewTarget(destinationTarget.id)?.rewrittenToSha).toBe(
+      "c".repeat(40)
+    );
+    expect(feedbackRevision(filename)).toBe(beforeRetry);
+    storage.close();
+  });
+
+  it("refuses a fresh link when the source's anchor tip moved since it was read", () => {
+    const { storage } = openSeeded();
+    const seeded = seedFeedback(storage);
+    storage.initReviewTargetAnchor(sourceTarget.id, { branch: "b1", tipSha: oldCommit });
+    storage.updateReviewTargetAnchorTip(sourceTarget.id, {
+      expectedTipSha: oldCommit,
+      tipSha: "e".repeat(40)
+    });
+
+    expect(
+      storage.applyCommitCarry({ ...carryInput(seeded), expectedAnchorTipSha: oldCommit })
+    ).toBe(false);
+    expect(storage.getReviewTarget(sourceTarget.id)).not.toHaveProperty("rewrittenToSha");
+    expect(storage.getReviewComment(seeded.comment.id)).toEqual(seeded.comment);
+
+    expect(
+      storage.applyCommitCarry({
+        ...carryInput(seeded),
+        comments: [],
+        fileComments: [],
+        marks: [],
+        expectedAnchorTipSha: oldCommit,
+        note: { fromScopeId: "scope-a", toScopeId: "scope-b" }
+      })
+    ).toBe(false);
+    expect(storage.getReviewNote("scope-a")?.body).toBe("Overall.");
+
+    expect(
+      storage.applyCommitCarry({
+        ...carryInput(seeded),
+        expectedAnchorTipSha: "e".repeat(40)
+      })
+    ).toBe(true);
+    expect(storage.getReviewTarget(sourceTarget.id)?.rewrittenToSha).toBe(newCommit);
+    storage.close();
+  });
+
+  it("clears the destination's own link on a fresh pairing only", () => {
+    const { storage } = openSeeded();
+    const seeded = seedFeedback(storage);
+    const successor = "c".repeat(40);
+    storage.setReviewTargetRewrittenTo(destinationTarget.id, successor);
+
+    expect(storage.applyCommitCarry(carryInput(seeded))).toBe(true);
     expect(storage.getReviewTarget(destinationTarget.id)).not.toHaveProperty(
       "rewrittenToSha"
     );
-    expect(feedbackRevision(filename)).toBe(beforeClear + 1);
+
+    storage.setReviewTargetRewrittenTo(destinationTarget.id, successor);
+    const late = storage.createReviewComment({
+      body: "Late.",
+      diffHash: "hash-old",
+      lineEnd: 1,
+      lineStart: 1,
+      path: "a.ts",
+      projectId: project.id,
+      reviewTargetId: sourceTarget.id,
+      side: "additions"
+    });
+    expect(
+      storage.applyCommitCarry({
+        ...carryInput(seeded),
+        comments: [commentMove(late)],
+        fileComments: [],
+        marks: []
+      })
+    ).toBe(true);
+    expect(storage.getReviewComment(late.id)?.reviewTargetId).toBe(destinationTarget.id);
+    expect(storage.getReviewTarget(destinationTarget.id)?.rewrittenToSha).toBe(successor);
+
+    expect(
+      storage.applyCommitCarry({
+        ...carryInput(seeded),
+        comments: [],
+        fileComments: [],
+        marks: [],
+        note: { fromScopeId: "scope-a", toScopeId: "scope-b" }
+      })
+    ).toBe(true);
+    expect(storage.getReviewNote("scope-b")?.body).toBe("Overall.");
+    expect(storage.getReviewTarget(destinationTarget.id)?.rewrittenToSha).toBe(successor);
     storage.close();
   });
 });

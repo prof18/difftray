@@ -2,6 +2,10 @@ import { describe, expect, it } from "vitest";
 
 import {
   applyLoadedFileDiffToWorkspace,
+  canApplyLoadedFileDiff,
+  isFollowDestinationShown,
+  shouldHoldProjectChangeForReplay,
+  shouldReplayProjectChange,
   carryLoadedDiffsForward,
   invalidateWorkspaceLoadRequest,
   isWorkspaceScopedCompletionCurrent,
@@ -672,5 +676,96 @@ describe("project closed events", () => {
     expect(shouldIgnoreProjectClosedEvent({ ...unknownVanished, reason: "closed" })).toBe(
       false
     );
+  });
+});
+
+describe("canApplyLoadedFileDiff", () => {
+  it("drops content requested for one review target after the workspace switched", () => {
+    const requested = { projectId: "difftray", reviewTargetId: "target-a" };
+    const shown = (id: string) =>
+      workspace({ reviewTarget: { headSha: "abc123", id, kind: "commit" } });
+
+    expect(canApplyLoadedFileDiff(shown("target-a"), requested)).toBe(true);
+    expect(canApplyLoadedFileDiff(shown("target-b"), requested)).toBe(false);
+    expect(
+      canApplyLoadedFileDiff(shown("target-a"), { ...requested, projectId: "other" })
+    ).toBe(false);
+    expect(canApplyLoadedFileDiff(undefined, requested)).toBe(false);
+  });
+});
+
+describe("selection follow replay", () => {
+  const idle = {
+    activeProjectId: "difftray",
+    droppedRepositoryPreviewOpen: false,
+    eventProjectId: "difftray",
+    externalDropActive: false,
+    loadState: "idle" as const,
+    paletteOpen: false,
+    repositoryPickerOpen: false,
+    settingsOpen: false,
+    worktreePickerOpen: false
+  };
+  const followed = ["selection_followed"] as const;
+
+  it("holds only a skipped selection_followed event for the active project", () => {
+    expect(
+      shouldHoldProjectChangeForReplay(followed, { ...idle, loadState: "loading" })
+    ).toBe(true);
+    expect(
+      shouldHoldProjectChangeForReplay(followed, { ...idle, paletteOpen: true })
+    ).toBe(true);
+    expect(shouldHoldProjectChangeForReplay(followed, idle)).toBe(false);
+    expect(
+      shouldHoldProjectChangeForReplay(["worktree"], { ...idle, loadState: "loading" })
+    ).toBe(false);
+    expect(
+      shouldHoldProjectChangeForReplay(followed, {
+        ...idle,
+        eventProjectId: "other",
+        loadState: "loading"
+      })
+    ).toBe(false);
+  });
+
+  it("replays a pending follow once the workspace is idle with no overlay", () => {
+    expect(shouldReplayProjectChange(idle, true)).toBe(true);
+    expect(shouldReplayProjectChange({ ...idle, settingsOpen: true }, true)).toBe(false);
+  });
+
+  it("waits while a load runs", () => {
+    expect(shouldReplayProjectChange({ ...idle, loadState: "loading" }, true)).toBe(
+      false
+    );
+  });
+
+  it("never replays without a pending follow", () => {
+    expect(shouldReplayProjectChange(idle, false)).toBe(false);
+  });
+
+  it("waits while an agent open is pending in the renderer", () => {
+    expect(shouldReplayProjectChange(idle, true, true)).toBe(false);
+    expect(shouldReplayProjectChange(idle, true, false)).toBe(true);
+  });
+
+  it("holds a follow for the active project while an agent open is pending", () => {
+    expect(shouldHoldProjectChangeForReplay(followed, idle, true)).toBe(true);
+    expect(shouldHoldProjectChangeForReplay(["worktree"], idle, true)).toBe(false);
+  });
+
+  it("knows when the follow's destination is already on screen", () => {
+    const toSha = "b".repeat(40);
+    const onCommit = (commitSha: string) =>
+      workspace({
+        reviewTarget: { commitSha, headSha: commitSha, id: commitSha, kind: "commit" }
+      });
+
+    expect(isFollowDestinationShown(onCommit(toSha), "difftray", toSha)).toBe(true);
+    expect(isFollowDestinationShown(onCommit("a".repeat(40)), "difftray", toSha)).toBe(
+      false
+    );
+    expect(isFollowDestinationShown(onCommit(toSha), "other", toSha)).toBe(false);
+    expect(isFollowDestinationShown(workspace(), "difftray", toSha)).toBe(false);
+    expect(isFollowDestinationShown(undefined, "difftray", toSha)).toBe(false);
   });
 });

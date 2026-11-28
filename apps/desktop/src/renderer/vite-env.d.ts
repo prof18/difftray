@@ -400,10 +400,19 @@ declare global {
     readonly progress: ReviewProgressView;
   };
 
-  type ProjectWatchReason = "deleted" | "git_metadata" | "watcher_error" | "worktree";
+  type ProjectWatchReason =
+    "deleted" | "git_metadata" | "selection_followed" | "watcher_error" | "worktree";
+
+  type FollowedSelection = {
+    readonly fromShortSha: string;
+    readonly occurrenceId: string;
+    readonly toShortSha: string;
+    readonly toSha: string;
+  };
 
   type ProjectChangedEvent = {
     readonly errorMessage?: string;
+    readonly followed?: FollowedSelection;
     readonly projectId: string;
     readonly projectPath: string;
     readonly reasons: readonly ProjectWatchReason[];
@@ -506,6 +515,8 @@ declare global {
   };
 
   type LoadFileDiffInput = {
+    /** The displayed review target; the main process answers null for another one. */
+    readonly expectedReviewTargetId?: string;
     readonly path: string;
     readonly projectId: string;
   };
@@ -653,6 +664,13 @@ declare global {
       };
 
   type ReviewWorkspaceView = {
+    /** Desktop only; the companion server removes it. */
+    readonly followedCommit?: {
+      readonly fromShortSha: string;
+      readonly toShortSha: string;
+      readonly toSha: string;
+      readonly occurrenceId: string;
+    };
     readonly noteVersion?: string;
     readonly comments: readonly ReviewCommentView[];
     readonly fileComments?: readonly ReviewFileCommentView[];

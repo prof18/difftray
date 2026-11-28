@@ -86,7 +86,6 @@ import {
   CreateFileCommentBody as CompanionCreateFileCommentBody,
   DiffTargetBody,
   FileDiffStatus,
-  FileDiffContentKind,
   FileImageResponse,
   FileImageSide,
   MarkReviewedBody as CompanionMarkReviewedBody,
@@ -253,6 +252,7 @@ import {
   type ReviewFileDiffContentView,
   type ReviewCommentView,
   type ReviewFileCommentView,
+  type DesktopReviewWorkspaceView,
   type ReviewNoteView,
   type ReviewWorkspaceView
 } from "./view-models.js";
@@ -266,6 +266,16 @@ import {
 } from "./editor-preset-views.js";
 import { elapsedSince, logMainPerformance } from "./main-performance.js";
 import { reviewWorkspaceView } from "./project-workspace-view.js";
+import {
+  followedCommitFor,
+  followRewrittenSelection,
+  type FollowedCommit
+} from "./commit-rewrite-carry.js";
+import {
+  companionFileDiffResponse,
+  displayedFileDiffContent,
+  type LoadedProjectFileDiff
+} from "./file-diff-response.js";
 import {
   loadValidatedFileImage,
   requiredFileImagePreflightSides
@@ -1680,10 +1690,14 @@ handleTrusted(
   ): Promise<ReviewFileDiffContentView | null> => {
     const projectId = readStringProperty(input, "projectId");
     const pathName = readStringProperty(input, "path");
+    const expectedReviewTargetId = readOptionalStringProperty(
+      input,
+      "expectedReviewTargetId"
+    );
 
     const diff = await loadProjectFileDiffForCompanion(projectId, pathName);
 
-    return diff?.content ?? null;
+    return displayedFileDiffContent(diff, expectedReviewTargetId);
   }
 );
 handleTrusted(
@@ -1824,7 +1838,9 @@ const servicesReady = app.whenReady().then(async () => {
   const agentReads = createAgentReviewService(
     getStorage(),
     createReviewContextService(getStorage(), {
-      refreshProjectRepository: refreshStoredProjectRepository
+      refreshProjectRepository: refreshStoredProjectRepository,
+      isFollowHeld: () => agentOpenCoordinator.isOpening(),
+      onFollowed: notifySelectionFollowed
     })
   );
   const agentExports = createAgentExportService(getStorage(), {
@@ -1942,6 +1958,7 @@ const servicesReady = app.whenReady().then(async () => {
                       : { mode: "working_tree" }
                 );
                 // Companion clients cache workspaces per project, as for human target changes.
+                bumpSelectionGeneration(project.id);
                 notifyCompanionWorkspaceChanged(project.id, "diff_target");
               }
               window.webContents.send("projects:opened", {
@@ -2767,7 +2784,7 @@ async function updateProjectDiffTarget(
   projectId: string,
   target: DiffTargetBody,
   reportProgress?: ProjectLoadProgressReporter
-): Promise<ReviewWorkspaceView> {
+): Promise<DesktopReviewWorkspaceView> {
   const project = assertStoredProject(projectId);
   const previousTarget = {
     defaultBaseRef: project.defaultBaseRef,
@@ -2800,6 +2817,7 @@ async function updateProjectDiffTarget(
   } else {
     getStorage().updateProjectDefaultDiffTarget(projectId, { mode: "working_tree" });
   }
+  bumpSelectionGeneration(projectId);
 
   try {
     return await loadProjectWorkspace(projectId, reportProgress);
@@ -2813,6 +2831,7 @@ async function updateProjectDiffTarget(
           ? { mode: "commit", ref: previousTarget.defaultCommitRef }
           : { mode: "working_tree" }
     );
+    bumpSelectionGeneration(projectId);
     throw caughtError;
   }
 }
@@ -2960,28 +2979,33 @@ export function createDesktopCompanionDeps(): CompanionDeps {
     setProjectWorktreeLabel: (projectId, body) =>
       repositoryWorktreeService().setLabel(projectId, body.worktreeId, body.label),
     loadFileDiff: async (projectId, pathName) => {
-      const [diff, workspace] = await Promise.all([
+      const [loaded, workspace] = await Promise.all([
         loadProjectFileDiffForCompanion(projectId, pathName),
         companionWorkspaceCache.refresh(projectId)
       ]);
+      // A follow during the two reads can leave them on different commits; read
+      // the diff once more so the phone never gets one commit's content under
+      // another commit's hash.
+      const diff =
+        loaded && loaded.reviewTargetId !== workspace.reviewTarget.id
+          ? await loadProjectFileDiffForCompanion(projectId, pathName)
+          : loaded;
 
       if (!diff) {
         throw new Error(`File diff is not available: ${pathName}`);
       }
       const workspaceFile = workspace.files.find((file) => file.path === pathName);
 
-      if (!workspaceFile) {
+      if (!workspaceFile || diff.reviewTargetId !== workspace.reviewTarget.id) {
         throw new Error(`File diff is not in the current workspace: ${pathName}`);
       }
 
-      return {
-        ...diff,
-        diffHash: workspaceFile.diffHash
-      };
+      return companionFileDiffResponse(diff, workspaceFile);
     },
     loadFileImage: (projectId, pathName, side, diffHash, previousPath, status) =>
       loadProjectFileImage(projectId, pathName, side, diffHash, previousPath, status),
     loadWorkspaceView: loadCompanionProjectWorkspace,
+    selectionGeneration: (projectId) => selectionGenerations.get(projectId) ?? 0,
     markReviewed: async (input) => {
       const result = await markProjectFileReviewed(input);
 
@@ -3486,23 +3510,23 @@ async function validatedAuthorizedCatalogRepositoryPath(
 async function loadProjectWorkspace(
   projectId: string,
   reportProgress?: ProjectLoadProgressReporter
-): Promise<ReviewWorkspaceView> {
-  const project = getStorage().getProject(projectId);
+): Promise<DesktopReviewWorkspaceView> {
+  const storedProject = getStorage().getProject(projectId);
 
-  if (!project) {
+  if (!storedProject) {
     throw new Error(`Project is not stored: ${projectId}`);
   }
 
   // Verify a stored label alongside the review load rather than after it, so a
   // labeled project adds no serial Git latency to workspace loads.
   const labeledProject = projectViewWithLabel(
-    projectView(project),
+    projectView(storedProject),
     worktreeLabelProjection()
   ).catch(() => undefined);
-  const { files, progress, reviewTarget, reviewTargetId } = await loadProjectReviewState(
-    project,
-    reportProgress
-  );
+  // The view uses the project the load returns, which holds a followed commit.
+  const { files, progress, project, reviewTarget, reviewTargetId } =
+    await loadProjectReviewState(storedProject, reportProgress);
+  const followed = followedCommitFor(project.id, reviewTarget);
 
   watchActiveProjectInBackground(project);
   reportProgress?.({
@@ -3517,6 +3541,7 @@ async function loadProjectWorkspace(
     comments: getStorage().listReviewComments(reviewTargetId),
     fileComments: getStorage().listReviewFileComments(reviewTargetId),
     files,
+    ...(followed ? { followed } : {}),
     progress,
     project,
     reviewNote: noteSnapshot.note,
@@ -3567,14 +3592,29 @@ async function loadCompanionProjectWorkspace(
 }
 
 async function loadProjectReviewState(
-  project: StoredProjectRecord,
+  storedProject: StoredProjectRecord,
   reportProgress?: ProjectLoadProgressReporter
 ): Promise<{
   readonly files: readonly FileReviewStateWithSummary[];
   readonly progress: ReviewProgress;
+  readonly project: StoredProjectRecord;
   readonly reviewTarget: ReviewTarget;
   readonly reviewTargetId: string;
 }> {
+  let project = storedProject;
+  let followed: FollowedCommit | undefined;
+  try {
+    const result = await followRewrittenSelection(getStorage(), storedProject, {
+      isFollowHeld: () => agentOpenCoordinator.isOpening()
+    });
+    project = result.project;
+    followed = result.followed;
+  } catch (error) {
+    console.warn("Could not follow the rewritten selected commit", error);
+  }
+  // Sent for the renderer's own loads too: a renderer that already shows the
+  // destination ignores it, and one whose response is discarded still reloads.
+  if (followed) notifySelectionFollowed(project.id, followed);
   const state = await loadExplicitReviewState(
     getStorage(),
     project,
@@ -3586,13 +3626,13 @@ async function loadProjectReviewState(
     message: "Resolving review state",
     phase: "resolving_review_state"
   });
-  return state;
+  return { ...state, project };
 }
 
 async function loadProjectWorkspaceIfAvailable(
   projectId: string,
   reportProgress?: ProjectLoadProgressReporter
-): Promise<ReviewWorkspaceView | null> {
+): Promise<DesktopReviewWorkspaceView | null> {
   const project = getStorage().getProject(projectId);
 
   if (!project) {
@@ -4171,6 +4211,32 @@ function notifyReviewFeedbackChanged(projectId: string): void {
   notifyCompanionWorkspaceChanged(projectId, "comments");
 }
 
+// Per project, bumped by every selection change and follow, so a companion
+// workspace read that started under an older selection is read again.
+const selectionGenerations = new Map<string, number>();
+
+function bumpSelectionGeneration(projectId: string): void {
+  selectionGenerations.set(projectId, (selectionGenerations.get(projectId) ?? 0) + 1);
+}
+
+/** Tells the renderer and the phone that the selected commit followed its rewrite. */
+function notifySelectionFollowed(projectId: string, followed: FollowedCommit): void {
+  bumpSelectionGeneration(projectId);
+  getProjectSummaryCoordinator().invalidate(projectId);
+  const project = getStorage().getProject(projectId);
+
+  if (project) {
+    emitRendererProjectChange({
+      followed,
+      projectId,
+      projectPath: project.path,
+      reasons: ["selection_followed"],
+      sequence: Date.now()
+    });
+  }
+  notifyCompanionWorkspaceChanged(projectId, "diff_target");
+}
+
 function notifyDesktopRenderer(projectId: string): void {
   getProjectSummaryCoordinator().invalidate(projectId);
   const project = getStorage().getProject(projectId);
@@ -4269,11 +4335,7 @@ async function showFileInFinder(
 async function loadProjectFileDiffForCompanion(
   projectId: string,
   pathName: string
-): Promise<{
-  readonly content: ReviewFileDiffContentView;
-  readonly contentKind: FileDiffContentKind;
-  readonly diffHash: string;
-} | null> {
+): Promise<LoadedProjectFileDiff | null> {
   const loaded = await loadProjectGitFileDiff(projectId, pathName);
 
   if (!loaded) {
@@ -4297,7 +4359,8 @@ async function loadProjectFileDiffForCompanion(
       status: diff.status
     },
     contentKind: diff.content.kind,
-    diffHash: createDiffHash(reviewTarget, diff)
+    diffHash: createDiffHash(reviewTarget, diff),
+    reviewTargetId: createReviewTargetId(reviewTarget)
   };
 }
 

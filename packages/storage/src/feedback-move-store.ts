@@ -36,6 +36,24 @@ export function initReviewTargetAnchor(
   return result.changes > 0;
 }
 
+/**
+ * Moves an anchored review's tip only while it still holds the tip the caller read,
+ * so an older load never overwrites a fresher tip a concurrent load stored.
+ */
+export function updateReviewTargetAnchorTip(
+  db: DatabaseSync,
+  reviewTargetId: string,
+  input: { readonly expectedTipSha: string | null; readonly tipSha: string }
+): boolean {
+  const result = db
+    .prepare(
+      `update review_targets set anchor_tip_sha = ?
+       where id = ? and anchor_branch is not null and anchor_tip_sha is ?`
+    )
+    .run(input.tipSha, reviewTargetId, input.expectedTipSha);
+  return result.changes > 0;
+}
+
 export function listCommitPairingCandidates(
   db: DatabaseSync,
   input: {
@@ -173,6 +191,11 @@ export type ApplyCommitCarryInput = {
   readonly fileComments: readonly FileCommentMove[];
   readonly note?: { readonly fromScopeId: string; readonly toScopeId: string };
   readonly rewrittenToSha: string;
+  /**
+   * The anchor tip the caller paired the source from. A fresh link is refused when
+   * the source's stored tip has moved since, because the pairing used a stale tip.
+   */
+  readonly expectedAnchorTipSha?: string;
   readonly movedAt: string;
 };
 
@@ -222,14 +245,22 @@ export function applyCommitCarry(
   return inMoveTransaction(db, input.projectId, () => {
     const source = db
       .prepare(
-        "select rewritten_to_sha from review_targets where id = ? and project_id = ?"
+        `select rewritten_to_sha, anchor_tip_sha from review_targets
+         where id = ? and project_id = ?`
       )
       .get(input.fromReviewTargetId, input.projectId) as
-      { readonly rewritten_to_sha: string | null } | undefined;
+      | {
+          readonly rewritten_to_sha: string | null;
+          readonly anchor_tip_sha: string | null;
+        }
+      | undefined;
     if (
       !source ||
       (source.rewritten_to_sha !== null &&
-        source.rewritten_to_sha !== input.rewrittenToSha)
+        source.rewritten_to_sha !== input.rewrittenToSha) ||
+      (source.rewritten_to_sha === null &&
+        input.expectedAnchorTipSha !== undefined &&
+        source.anchor_tip_sha !== input.expectedAnchorTipSha)
     ) {
       return { changed: 0, result: false };
     }
@@ -265,12 +296,13 @@ export function applyCommitCarry(
       changed += 1;
     }
 
-    if (source.rewritten_to_sha !== input.rewrittenToSha) {
-      setReviewTargetRewrittenTo(db, input.fromReviewTargetId, input.rewrittenToSha);
-      changed += 1;
-    }
-    // A review that receives feedback is the current one: an old link of its own, left
-    // from before a reset back to it, must not stop a later amend from pairing it.
+    if (source.rewritten_to_sha !== null) return { changed, result: true };
+    setReviewTargetRewrittenTo(db, input.fromReviewTargetId, input.rewrittenToSha);
+    changed += 1;
+    // A fresh pairing makes the destination the current review: an old link of its own,
+    // left from before a reset back to it, must not stop a later amend from pairing it.
+    // A retry from an already linked source keeps that link, so late feedback reaching
+    // a superseded review does not cut it from its successor.
     const cleared = db
       .prepare(
         `update review_targets set rewritten_to_sha = null

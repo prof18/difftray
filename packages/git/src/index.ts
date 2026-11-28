@@ -30,6 +30,8 @@ import {
   type TrackedDiffSnapshotSource
 } from "./git-diff-content.js";
 
+export { mapWithConcurrency } from "./concurrency.js";
+
 export {
   commitContainment,
   listBranchTips,

@@ -54,10 +54,24 @@ export function parseApplicationCommand(
 }
 
 export type ProjectWatchReason =
-  "deleted" | "git_metadata" | "watcher_error" | "worktree";
+  | "deleted"
+  | "git_metadata"
+  // Sent only when the selected commit followed its rewrite.
+  | "selection_followed"
+  | "watcher_error"
+  | "worktree";
+
+/** The follow a "selection_followed" event reports. */
+export type FollowedSelection = {
+  readonly fromShortSha: string;
+  readonly occurrenceId: string;
+  readonly toShortSha: string;
+  readonly toSha: string;
+};
 
 export type ProjectChangedEvent = {
   readonly errorMessage?: string;
+  readonly followed?: FollowedSelection;
   readonly projectId: string;
   readonly projectPath: string;
   readonly reasons: readonly ProjectWatchReason[];
@@ -145,7 +159,7 @@ export function parseProjectChangedEvent(
     return undefined;
   }
 
-  const { errorMessage, projectId, projectPath, reasons, sequence } = payload;
+  const { errorMessage, followed, projectId, projectPath, reasons, sequence } = payload;
 
   if (
     typeof projectId !== "string" ||
@@ -159,11 +173,22 @@ export function parseProjectChangedEvent(
 
   return {
     ...(typeof errorMessage === "string" ? { errorMessage } : {}),
+    ...(isFollowedSelection(followed) ? { followed } : {}),
     projectId,
     projectPath,
     reasons,
     sequence
   };
+}
+
+function isFollowedSelection(value: unknown): value is FollowedSelection {
+  return (
+    isRecord(value) &&
+    typeof value.fromShortSha === "string" &&
+    typeof value.occurrenceId === "string" &&
+    typeof value.toShortSha === "string" &&
+    typeof value.toSha === "string"
+  );
 }
 
 export function parseProjectLoadProgress(
@@ -260,6 +285,7 @@ function isProjectWatchReason(value: unknown): value is ProjectWatchReason {
   return (
     value === "deleted" ||
     value === "git_metadata" ||
+    value === "selection_followed" ||
     value === "watcher_error" ||
     value === "worktree"
   );

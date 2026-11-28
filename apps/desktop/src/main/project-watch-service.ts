@@ -3,11 +3,20 @@ import path from "node:path";
 import { getWorktreeInfo } from "@difftray/git";
 import { watch as chokidarWatch } from "chokidar";
 
+import type { FollowedCommitView } from "../shared/desktop-review-views.js";
+
 export type ProjectWatchReason =
-  "deleted" | "git_metadata" | "watcher_error" | "worktree";
+  | "deleted"
+  | "git_metadata"
+  // Sent only when the selected commit followed its rewrite.
+  | "selection_followed"
+  | "watcher_error"
+  | "worktree";
 
 export type ProjectWatchChangeEvent = {
   readonly errorMessage?: string;
+  /** Set on a "selection_followed" event: the follow it reports. */
+  readonly followed?: FollowedCommitView;
   readonly projectId: string;
   readonly projectPath: string;
   readonly reasons: readonly ProjectWatchReason[];

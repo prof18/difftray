@@ -4,6 +4,7 @@ import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { performance } from "node:perf_hooks";
 import path from "node:path";
+import { DatabaseSync } from "node:sqlite";
 
 import {
   createContentFingerprint,
@@ -15,6 +16,7 @@ import {
 import {
   loadBranchDiffSummaries,
   loadBranchFileDiff,
+  loadCommitDiffSummaries,
   loadWorkingTreeDiffSummaries,
   loadWorkingTreeFileDiff
 } from "@difftray/git";
@@ -32,6 +34,8 @@ const fileCount = numberFromEnv("DIFFTRAY_BENCH_FILE_COUNT", 300);
 const iterations = numberFromEnv("DIFFTRAY_BENCH_ITERATIONS", 12);
 const reviewStateCount = numberFromEnv("DIFFTRAY_BENCH_REVIEW_STATE_COUNT", 5_000);
 const sampleCount = numberFromEnv("DIFFTRAY_BENCH_SAMPLES", 1);
+const commitFileCount = numberFromEnv("DIFFTRAY_BENCH_COMMIT_FILE_COUNT", 200);
+const commitSampleCount = numberFromEnv("DIFFTRAY_BENCH_COMMIT_SAMPLES", 3);
 const outputPath = process.env.DIFFTRAY_BENCH_OUTPUT?.trim();
 const ownedTempRoots = [];
 
@@ -63,6 +67,11 @@ try {
     samples.push(await benchmarkSample(fixture, gitBenchmark.files, iterations));
   }
 
+  const commitWorkspaceLoad = await benchmarkCommitWorkspaceLoads(
+    commitFileCount,
+    commitSampleCount
+  );
+
   const result = {
     benchmark: "difftray-large-changeset-v1",
     fixture: {
@@ -73,6 +82,7 @@ try {
       kind: fixture.kind,
       repoPath: fixture.repoPath
     },
+    commitWorkspaceLoad,
     git: {
       firstFileMs: gitBenchmark.firstFileMs,
       summaryMs: gitBenchmark.summaryMs
@@ -128,6 +138,397 @@ async function benchmarkSample(fixture, files, iterationCount) {
   } finally {
     await app.close();
   }
+}
+
+/**
+ * Workspace load of a project in commit mode. Each case seeds a fresh profile with
+ * the commit reviews it needs before launch, so the measured load is the first one
+ * and does the carry work. Anchor and link columns are written only when the
+ * profile schema has them, so the same cases run against older commits.
+ */
+async function benchmarkCommitWorkspaceLoads(nextFileCount, nextSampleCount) {
+  const cases = {
+    noCandidates: createCommitNoCandidatesCase,
+    pairedRestack: createCommitPairedRestackCase,
+    orphanedCandidates: createCommitOrphanedCandidatesCase,
+    linkedReviews: createCommitLinkedReviewsCase,
+    pairedRestackWarm: createCommitPairedRestackWarmCase
+  };
+  // These cases rewrite their repository during the launch, so each sample needs its own.
+  const freshRepositoryPerSample = new Set(["pairedRestackWarm"]);
+  const results = {};
+
+  for (const [name, createCase] of Object.entries(cases)) {
+    let commitCase = await createCase(nextFileCount);
+    const timings = [];
+    let checked = null;
+
+    for (let sampleIndex = 0; sampleIndex < nextSampleCount; sampleIndex += 1) {
+      if (sampleIndex > 0 && freshRepositoryPerSample.has(name))
+        commitCase = await createCase(nextFileCount);
+      const sample = await benchmarkCommitWorkspaceLoad(commitCase);
+      timings.push(sample.workspaceLoadMs);
+      checked = sample.checked;
+    }
+
+    results[name] = {
+      ...(checked ? { checked } : {}),
+      fileCount: nextFileCount,
+      samples: timings,
+      workspaceLoadP50Ms: percentile(timings, 0.5)
+    };
+  }
+
+  return results;
+}
+
+async function benchmarkCommitWorkspaceLoad(commitCase) {
+  const userDataPath = await mkdtemp(path.join(tmpdir(), "difftray-bench-user-data-"));
+  ownedTempRoots.push(userDataPath);
+  const dataDir = path.join(userDataPath, "data");
+  await mkdir(dataDir, { recursive: true });
+  const databasePath = path.join(dataDir, "difftray.sqlite");
+  const storage = openStorage(databasePath);
+
+  try {
+    storage.upsertProject({
+      id: commitCase.repoPath,
+      lastOpenedAt: new Date().toISOString(),
+      name: path.basename(commitCase.repoPath),
+      path: commitCase.repoPath
+    });
+    commitCase.seed?.(storage);
+  } finally {
+    storage.close();
+  }
+
+  const db = new DatabaseSync(databasePath);
+  try {
+    const columns = new Set(
+      db
+        .prepare("pragma table_info(review_targets)")
+        .all()
+        .map((column) => column.name)
+    );
+    db.exec("begin");
+    db.prepare(
+      `update projects set default_diff_target_mode = 'commit', default_commit_ref = ?
+       where id = ?`
+    ).run(commitCase.selectedSha, commitCase.repoPath);
+    for (const link of commitCase.links ?? []) {
+      if (columns.has("anchor_branch") && link.anchor) {
+        db.prepare(
+          "update review_targets set anchor_branch = ?, anchor_tip_sha = ? where id = ?"
+        ).run(link.anchor.branch, link.anchor.tipSha, link.id);
+      }
+      if (columns.has("rewritten_to_sha") && link.rewrittenToSha) {
+        db.prepare("update review_targets set rewritten_to_sha = ? where id = ?").run(
+          link.rewrittenToSha,
+          link.id
+        );
+      }
+    }
+    db.exec("commit");
+  } finally {
+    db.close();
+  }
+
+  const app = await electron.launch({
+    args: [path.resolve(cwd, "dist/main/index.cjs")],
+    cwd,
+    env: {
+      ...process.env,
+      DIFFTRAY_BOOT_PROJECT: commitCase.repoPath,
+      DIFFTRAY_USER_DATA_DIR: userDataPath,
+      DIFFTRAY_WINDOW_PRESENTATION: process.env.DIFFTRAY_WINDOW_PRESENTATION ?? "inactive"
+    },
+    executablePath
+  });
+
+  let workspaceLoadMs;
+  try {
+    const loadStart = performance.now();
+    const window = await app.firstWindow();
+    attachPageDiagnostics(window);
+    await window.waitForLoadState("domcontentloaded");
+    await waitForFirstFileButton(window);
+    await expectWorkspaceIdle(window, 60_000);
+    workspaceLoadMs = commitCase.afterLoad
+      ? await commitCase.afterLoad(window)
+      : elapsed(loadStart);
+  } finally {
+    await app.close();
+  }
+
+  const checkDb = new DatabaseSync(databasePath);
+  try {
+    return { checked: commitCase.check?.(checkDb) ?? null, workspaceLoadMs };
+  } finally {
+    checkDb.close();
+  }
+}
+
+/** main, b1 with one lower commit, b2 with one upper commit changing every file. */
+async function createCommitStack(nextFileCount) {
+  const parentPath = await mkdtemp(path.join(tmpdir(), "difftray-bench-commit-"));
+  ownedTempRoots.push(parentPath);
+  const repoPath = path.join(parentPath, "commit-stack");
+  const writeFiles = async (variant) => {
+    await Promise.all(
+      Array.from({ length: nextFileCount }, (_, index) =>
+        writeModifiedFixtureFile(repoPath, index, variant)
+      )
+    );
+  };
+
+  await mkdir(path.join(repoPath, "androidApp", "src", "main", "kotlin"), {
+    recursive: true
+  });
+  git(repoPath, ["init", "--initial-branch=main"]);
+  git(repoPath, ["config", "user.email", "bench@example.invalid"]);
+  git(repoPath, ["config", "user.name", "Difftray Benchmark"]);
+  await writeFile(path.join(repoPath, "lower.txt"), "lower\n", "utf8");
+  await writeFiles("baseline");
+  git(repoPath, ["add", "."]);
+  git(repoPath, ["commit", "-m", "Baseline"]);
+  git(repoPath, ["checkout", "-b", "b1"]);
+  await writeFile(path.join(repoPath, "lower.txt"), "lower change\n", "utf8");
+  git(repoPath, ["commit", "-am", "Lower change"]);
+  git(repoPath, ["checkout", "-b", "b2"]);
+  await writeFiles("changed");
+  git(repoPath, ["commit", "-am", "Upper change"]);
+
+  const realRepoPath = await realpath(repoPath);
+  return {
+    lowerSha: gitOutput(realRepoPath, ["rev-parse", "b1"]),
+    repoPath: realRepoPath,
+    upperSha: gitOutput(realRepoPath, ["rev-parse", "b2"])
+  };
+}
+
+async function commitReview(repoPath, commitSha) {
+  const summaries = await loadCommitDiffSummaries(repoPath, commitSha);
+  const gitTarget = summaries.reviewTarget;
+  const target = {
+    commitSha: gitTarget.commitSha,
+    commitShortSha: gitTarget.commitShortSha,
+    ...(gitTarget.commitSubject ? { commitSubject: gitTarget.commitSubject } : {}),
+    headSha: gitTarget.headSha,
+    kind: "commit",
+    parentSha: gitTarget.parentSha,
+    projectId: gitTarget.projectId
+  };
+  const id = createReviewTargetId(target);
+  return {
+    files: summaries.files.map((file) => ({
+      path: file.newPath,
+      reviewedDiffHash: createDiffHash(target, {
+        content: file.content,
+        ...(file.newMode ? { newMode: file.newMode } : {}),
+        newPath: file.newPath,
+        ...(file.oldMode ? { oldMode: file.oldMode } : {}),
+        ...(file.oldPath ? { oldPath: file.oldPath } : {}),
+        status: file.status
+      })
+    })),
+    id,
+    record: commitReviewRecord(id, target)
+  };
+}
+
+function commitReviewRecord(id, target) {
+  return {
+    commitSha: target.commitSha,
+    commitShortSha: target.commitShortSha,
+    ...(target.commitSubject ? { commitSubject: target.commitSubject } : {}),
+    headKind: "ref",
+    headRefSha: target.headSha,
+    id,
+    mode: "commit",
+    parentSha: target.parentSha,
+    projectId: target.projectId
+  };
+}
+
+/** A fake commit review on a SHA the repository does not have. */
+function fakeCommitReview(repoPath, id, sha) {
+  return commitReviewRecord(id, {
+    commitSha: sha,
+    commitShortSha: sha.slice(0, 7),
+    headSha: sha,
+    kind: "commit",
+    parentSha: sha,
+    projectId: repoPath
+  });
+}
+
+async function createCommitNoCandidatesCase(nextFileCount) {
+  const stack = await createCommitStack(nextFileCount);
+  return { repoPath: stack.repoPath, selectedSha: stack.upperSha };
+}
+
+async function createCommitPairedRestackCase(nextFileCount) {
+  const stack = await createCommitStack(nextFileCount);
+  const old = await commitReview(stack.repoPath, stack.upperSha);
+  git(stack.repoPath, ["checkout", "b1"]);
+  await writeFile(path.join(stack.repoPath, "lower.txt"), "lower amended\n", "utf8");
+  git(stack.repoPath, ["commit", "-a", "--amend", "--no-edit"]);
+  git(stack.repoPath, ["rebase", "--onto", "b1", stack.lowerSha, "b2"]);
+
+  return {
+    // Marks left on the old review: 0 once the carry moved them.
+    check: (db) => ({
+      marksLeftOnOldReview: db
+        .prepare("select count(*) as count from review_marks where review_target_id = ?")
+        .get(old.id).count
+    }),
+    links: [{ anchor: { branch: "b2", tipSha: stack.upperSha }, id: old.id }],
+    repoPath: stack.repoPath,
+    seed: (storage) => {
+      storage.upsertReviewTarget(old.record);
+      for (const file of old.files) {
+        storage.markReviewed({
+          path: file.path,
+          projectId: stack.repoPath,
+          reviewedDiffHash: file.reviewedDiffHash,
+          reviewTargetId: old.id
+        });
+      }
+    },
+    selectedSha: gitOutput(stack.repoPath, ["rev-parse", "b2"])
+  };
+}
+
+/**
+ * The real flow of case 2 in one launch: the app loads the reviewed commit, the
+ * stack is amended and restacked while it runs, and the measured load is the
+ * switch to the rewritten commit, through the same IPC call the commit picker
+ * makes. The old commit's summaries are warm in that process.
+ */
+async function createCommitPairedRestackWarmCase(nextFileCount) {
+  const stack = await createCommitStack(nextFileCount);
+  const old = await commitReview(stack.repoPath, stack.upperSha);
+
+  return {
+    afterLoad: async (window) => {
+      // The running app reads the repository too and can briefly hold its index
+      // lock, so these writes retry instead of failing the run.
+      await gitWithRetry(stack.repoPath, ["checkout", "b1"]);
+      await writeFile(path.join(stack.repoPath, "lower.txt"), "lower amended\n", "utf8");
+      await gitWithRetry(stack.repoPath, ["commit", "-a", "--amend", "--no-edit"]);
+      await gitWithRetry(stack.repoPath, [
+        "rebase",
+        "--onto",
+        "b1",
+        stack.lowerSha,
+        "b2"
+      ]);
+      const rewrittenSha = gitOutput(stack.repoPath, ["rev-parse", "b2"]);
+      // Let the watcher's refresh of the old commit finish before measuring.
+      await window.waitForTimeout(1_500);
+      await expectWorkspaceIdle(window, 60_000);
+      const start = performance.now();
+      await window.evaluate((input) => window.difftray.updateProjectDiffTarget(input), {
+        commitRef: rewrittenSha,
+        mode: "commit",
+        projectId: stack.repoPath
+      });
+      return elapsed(start);
+    },
+    check: (db) => ({
+      marksLeftOnOldReview: db
+        .prepare("select count(*) as count from review_marks where review_target_id = ?")
+        .get(old.id).count
+    }),
+    repoPath: stack.repoPath,
+    seed: (storage) => {
+      storage.upsertReviewTarget(old.record);
+      for (const file of old.files) {
+        storage.markReviewed({
+          path: file.path,
+          projectId: stack.repoPath,
+          reviewedDiffHash: file.reviewedDiffHash,
+          reviewTargetId: old.id
+        });
+      }
+    },
+    selectedSha: stack.upperSha
+  };
+}
+
+async function createCommitOrphanedCandidatesCase(nextFileCount) {
+  const stack = await createCommitStack(nextFileCount);
+  const candidates = [];
+
+  for (let tipIndex = 0; tipIndex < 5; tipIndex += 1) {
+    git(stack.repoPath, ["checkout", "--detach", "main"]);
+    const chain = [];
+    for (let commitIndex = 0; commitIndex < 6; commitIndex += 1) {
+      const name = `loose-${String(tipIndex)}-${String(commitIndex)}.txt`;
+      await writeFile(path.join(stack.repoPath, name), `${name}\n`, "utf8");
+      git(stack.repoPath, ["add", name]);
+      git(stack.repoPath, ["commit", "-m", `Loose ${name}`]);
+      chain.push(
+        await commitReview(
+          stack.repoPath,
+          gitOutput(stack.repoPath, ["rev-parse", "HEAD"])
+        )
+      );
+    }
+    const tipSha = gitOutput(stack.repoPath, ["rev-parse", "HEAD"]);
+    candidates.push(...chain.map((review) => ({ review, tipSha })));
+  }
+  git(stack.repoPath, ["checkout", "b2"]);
+
+  return {
+    links: candidates.map(({ review, tipSha }) => ({
+      anchor: { branch: "b2", tipSha },
+      id: review.id
+    })),
+    repoPath: stack.repoPath,
+    seed: (storage) => {
+      for (const { review } of candidates) storage.upsertReviewTarget(review.record);
+    },
+    selectedSha: stack.upperSha
+  };
+}
+
+async function createCommitLinkedReviewsCase(nextFileCount) {
+  const stack = await createCommitStack(nextFileCount);
+  const mainSha = gitOutput(stack.repoPath, ["rev-parse", "main"]);
+  const linked = Array.from({ length: 10 }, (_, index) =>
+    fakeCommitReview(
+      stack.repoPath,
+      `bench-linked-${String(index)}`,
+      `a${String(index).padStart(39, "0")}`
+    )
+  );
+  const unrelated = Array.from({ length: 1_000 }, (_, index) =>
+    fakeCommitReview(
+      stack.repoPath,
+      `bench-unrelated-${String(index)}`,
+      `b${String(index).padStart(39, "0")}`
+    )
+  );
+
+  return {
+    links: [
+      ...linked.map((record) => ({
+        anchor: { branch: "b2", tipSha: stack.upperSha },
+        id: record.id,
+        rewrittenToSha: stack.upperSha
+      })),
+      ...unrelated.map((record) => ({
+        anchor: { branch: "main", tipSha: mainSha },
+        id: record.id
+      }))
+    ],
+    repoPath: stack.repoPath,
+    seed: (storage) => {
+      for (const record of [...linked, ...unrelated]) storage.upsertReviewTarget(record);
+    },
+    selectedSha: stack.upperSha
+  };
 }
 
 async function benchmarkGit(fixture) {
@@ -883,6 +1284,18 @@ function git(cwd, args) {
     cwd,
     stdio: "ignore"
   });
+}
+
+async function gitWithRetry(cwd, args, attempts = 5) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      git(cwd, args);
+      return;
+    } catch (error) {
+      if (attempt >= attempts) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 200 * attempt));
+    }
+  }
 }
 
 function gitOutput(cwd, args) {

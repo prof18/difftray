@@ -7,7 +7,9 @@ export type AgentOpenSelectionAck = AgentOpenSelectionRequest & {
   readonly status: "selected" | "load_failed" | "busy";
 };
 export function createAgentOpenSelection(
-  acknowledge: (ack: AgentOpenSelectionAck) => void
+  acknowledge: (ack: AgentOpenSelectionAck) => void,
+  /** Called whenever a pending open settles or is cancelled. */
+  onSettled: () => void = () => undefined
 ) {
   let pending: { request: AgentOpenSelectionRequest; loadId: number } | undefined;
   function finish(status: AgentOpenSelectionAck["status"]) {
@@ -15,11 +17,16 @@ export function createAgentOpenSelection(
     const { request } = pending;
     pending = undefined;
     acknowledge({ ...request, status });
+    onSettled();
   }
   return {
+    isPending() {
+      return pending !== undefined;
+    },
     cancel(requestId: string) {
       if (pending?.request.requestId !== requestId) return false;
       pending = undefined;
+      onSettled();
       return true;
     },
     begin(request: AgentOpenSelectionRequest, loadId: number) {

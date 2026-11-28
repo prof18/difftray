@@ -469,6 +469,8 @@ export type ReviewCommentView = {
 };
 
 export type LoadFileDiffInput = {
+  /** The displayed review target; the main process answers null for another one. */
+  readonly expectedReviewTargetId?: string;
   readonly path: string;
   readonly projectId: string;
 };
@@ -617,6 +619,13 @@ export type DeleteReviewNoteResult =
     };
 
 export type ReviewWorkspaceView = {
+  /** Desktop only; the companion server removes it. */
+  readonly followedCommit?: {
+    readonly fromShortSha: string;
+    readonly toShortSha: string;
+    readonly toSha: string;
+    readonly occurrenceId: string;
+  };
   readonly noteVersion?: string;
   readonly comments: readonly ReviewCommentView[];
   readonly fileComments?: readonly ReviewFileCommentView[];

@@ -119,6 +119,7 @@ import {
   moveReviewNote,
   setReviewTargetAnchor,
   setReviewTargetRewrittenTo,
+  updateReviewTargetAnchorTip,
   type ApplyCommitCarryInput,
   type MoveReviewCommentsInput,
   type MoveReviewFileCommentsInput,
@@ -370,6 +371,10 @@ export type DifftrayStorage = {
     reviewTargetId: string,
     anchor: ReviewTargetAnchor
   ) => boolean;
+  readonly updateReviewTargetAnchorTip: (
+    reviewTargetId: string,
+    input: { readonly expectedTipSha: string | null; readonly tipSha: string }
+  ) => boolean;
   readonly listCommitPairingCandidates: (input: {
     readonly projectId: string;
     readonly excludeReviewTargetId: string;
@@ -560,6 +565,8 @@ export function openStorage(filename: string): DifftrayStorage {
     },
     initReviewTargetAnchor: (reviewTargetId, anchor) =>
       initReviewTargetAnchor(db, reviewTargetId, anchor),
+    updateReviewTargetAnchorTip: (reviewTargetId, input) =>
+      updateReviewTargetAnchorTip(db, reviewTargetId, input),
     listCommitPairingCandidates: (input) => listCommitPairingCandidates(db, input),
     setReviewTargetRewrittenTo: (reviewTargetId, sha) => {
       setReviewTargetRewrittenTo(db, reviewTargetId, sha);

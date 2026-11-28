@@ -19,14 +19,19 @@ import {
   reviewNoteView,
   type FileReviewStateWithSummary,
   type ReviewCommentView,
-  type ReviewFileCommentView,
-  type ReviewWorkspaceView
+  type ReviewFileCommentView
 } from "./view-models.js";
+import type {
+  DesktopReviewWorkspaceView,
+  FollowedCommitView
+} from "../shared/desktop-review-views.js";
 
 export type ReviewWorkspaceViewInput = {
   readonly comments: readonly ReviewCommentRecord[];
   readonly fileComments: readonly ReviewFileCommentRecord[];
   readonly files: readonly FileReviewStateWithSummary[];
+  /** A follow of the selected commit to the loaded one, for the desktop notice. */
+  readonly followed?: FollowedCommitView;
   readonly progress: ReviewProgress;
   readonly project: StoredProjectRecord;
   readonly reviewNote: ReviewNoteRecord | null;
@@ -39,16 +44,18 @@ export function reviewWorkspaceView({
   comments,
   fileComments,
   files,
+  followed,
   progress,
   project,
   reviewNote,
   reviewNoteVersion,
   reviewTarget,
   reviewTargetId
-}: ReviewWorkspaceViewInput): ReviewWorkspaceView {
+}: ReviewWorkspaceViewInput): DesktopReviewWorkspaceView {
   const reviewSummary = projectReviewSummaryView(files, progress);
 
   return {
+    ...(followed ? { followedCommit: followed } : {}),
     ...(reviewNoteVersion ? { noteVersion: reviewNoteVersion } : {}),
     comments: activeReviewCommentViews(reviewTargetId, files, comments),
     fileComments: activeReviewFileCommentViews(reviewTargetId, files, fileComments),

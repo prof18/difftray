@@ -100,6 +100,8 @@ export type CompanionDeps = {
   /** False when the project is not stored or its folder is gone. */
   readonly isProjectAvailable: (projectId: string) => Promise<boolean>;
   readonly loadWorkspaceView: (projectId: string) => Promise<ReviewWorkspaceView>;
+  /** Bumped by every selection change or follow of a project; absent counts as 0. */
+  readonly selectionGeneration?: (projectId: string) => number;
   readonly loadFileDiff: (
     projectId: string,
     path: string
@@ -207,25 +209,51 @@ export type CompanionHandler = (
   input: CompanionHandlerInput
 ) => Promise<CompanionResponse> | CompanionResponse;
 
+const maxWorkspaceLoadsPerRequest = 3;
+
 export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinition[] {
-  const workspaceLoads = new Map<string, Promise<ReviewWorkspaceView>>();
+  const workspaceLoads = new Map<
+    string,
+    { readonly generation: number; readonly promise: Promise<ReviewWorkspaceView> }
+  >();
+  const selectionGeneration = (projectId: string) =>
+    deps.selectionGeneration?.(projectId) ?? 0;
+
+  // Joins only a read that started under the same selection, so a read begun
+  // before a follow or a selection change never answers for the new selection.
+  function joinOrLoadWorkspace(
+    projectId: string,
+    generation: number
+  ): Promise<ReviewWorkspaceView> {
+    const existing = workspaceLoads.get(projectId);
+    if (existing?.generation === generation) {
+      return existing.promise;
+    }
+
+    const entry = { generation, promise: deps.loadWorkspaceView(projectId) };
+    workspaceLoads.set(projectId, entry);
+    void entry.promise
+      .finally(() => {
+        if (workspaceLoads.get(projectId) === entry) workspaceLoads.delete(projectId);
+      })
+      .catch(() => undefined);
+    return entry.promise;
+  }
 
   async function loadWorkspaceSingleFlight(
     projectId: string
   ): Promise<ReviewWorkspaceView> {
-    const existing = workspaceLoads.get(projectId);
-    if (existing) {
-      return existing;
+    let generation = selectionGeneration(projectId);
+    let workspace = await joinOrLoadWorkspace(projectId, generation);
+    // The selection changed during the read: read again under the new one,
+    // bounded so a selection that never settles still gets an answer.
+    for (let load = 1; load < maxWorkspaceLoadsPerRequest; load += 1) {
+      const current = selectionGeneration(projectId);
+      if (current === generation) break;
+      generation = current;
+      workspace = await joinOrLoadWorkspace(projectId, generation);
     }
-
-    const promise = deps.loadWorkspaceView(projectId);
-    workspaceLoads.set(projectId, promise);
-
-    try {
-      return await promise;
-    } finally {
-      workspaceLoads.delete(projectId);
-    }
+    return workspace;
   }
 
   const routes: RouteDefinition[] = [
@@ -1197,6 +1225,8 @@ function workspaceForCapabilities(
     ...workspace,
     project: projectForCapabilities(workspace.project, capabilities)
   } as Record<string, unknown>;
+  // Desktop-only; the phone parses the workspace with exact key lists.
+  delete compatibleWorkspace.followedCommit;
   if (!capabilities.includes(COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES)) {
     delete compatibleWorkspace.fileComments;
     delete compatibleWorkspace.reviewNote;

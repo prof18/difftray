@@ -138,6 +138,13 @@ export function createAgentOpenCoordinator(options: {
         void drain();
       });
     },
+    /**
+     * Whether any open is queued or in flight. A selected open reads the selection
+     * before it prepares, so the hold covers every project from enqueue.
+     */
+    isOpening(): boolean {
+      return (active !== undefined && !active.settled) || queue.some((p) => !p.settled);
+    },
     rendererReady(senderId: number): boolean {
       if (senderId !== options.getRendererSenderId()) return false;
       readySenderId = senderId;

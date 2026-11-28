@@ -39,6 +39,13 @@ import {
   type AgentReviewContext,
   type AgentContextFile
 } from "../shared/agent-protocol.js";
+import {
+  carryRewrittenCommitReview,
+  followRewrittenSelection,
+  type CommitCarryGit,
+  type FollowedCommit
+} from "./commit-rewrite-carry.js";
+import { reanchorStaleComments } from "./feedback-reanchor.js";
 import { pruneCarryOverMarks } from "./review-mark-lineage.js";
 import {
   fileDiffFromGit,
@@ -72,7 +79,8 @@ export async function loadExplicitReviewState(
   project: StoredProjectRecord,
   selector: ExplicitAgentSelector,
   showGeneratedFiles: boolean,
-  onProgress?: (progress: DiffLoadProgress) => void
+  onProgress?: (progress: DiffLoadProgress) => void,
+  options: { readonly git?: CommitCarryGit } = {}
 ) {
   const loadStartedAt = new Date().toISOString();
   const result = await loadSelectorSummaries(project.path, selector, onProgress);
@@ -80,6 +88,20 @@ export async function loadExplicitReviewState(
   const reviewTargetId = createReviewTargetId(reviewTarget);
   storage.upsertReviewTarget(reviewTargetRecord(reviewTargetId, reviewTarget));
   const diffs = result.files.map(fileDiffFromGit);
+  if (reviewTarget.kind === "commit") {
+    try {
+      await carryRewrittenCommitReview(
+        storage,
+        project,
+        reviewTarget,
+        reviewTargetId,
+        diffs,
+        options.git ? { git: options.git } : {}
+      );
+    } catch (error) {
+      console.warn("Could not carry rewritten commit reviews", error);
+    }
+  }
   const states = resolveReviewStates({
     diffs,
     lineageMarks: pruneCarryOverMarks(
@@ -93,6 +115,13 @@ export async function loadExplicitReviewState(
     reviewTarget,
     showGeneratedFiles
   });
+  if (reviewTarget.kind === "commit") {
+    try {
+      await reanchorStaleComments(storage, project, reviewTarget, reviewTargetId, states);
+    } catch (error) {
+      console.warn("Could not re-anchor review comments", error);
+    }
+  }
   const files = states.map((state, index) => {
     const summary = result.files[index];
     if (!summary) throw new Error(`Review summary missing for ${state.path}`);
@@ -185,6 +214,10 @@ export function createReviewContextService(
     readonly maxContexts?: number;
     // Runs in the background after the project row is stored; never awaited.
     readonly refreshProjectRepository?: (project: StoredProjectRecord) => Promise<void>;
+    // True while a follow must not change the selection, such as during an agent open.
+    readonly isFollowHeld?: (projectId: string) => boolean;
+    // Called after a selected inspect moved the selection to a rewritten commit.
+    readonly onFollowed?: (projectId: string, followed: FollowedCommit) => void;
   } = {}
 ) {
   const now = options.now ?? Date.now;
@@ -246,6 +279,19 @@ export function createReviewContextService(
     if (!project)
       throw new AgentProtocolError("internal_error", "Unable to register repository.");
     void options.refreshProjectRepository?.(project).catch(() => undefined);
+    if (requested.kind === "selected") {
+      try {
+        const followed = await followRewrittenSelection(
+          storage,
+          project,
+          options.isFollowHeld ? { isFollowHeld: options.isFollowHeld } : {}
+        );
+        project = followed.project;
+        if (followed.followed) options.onFollowed?.(project.id, followed.followed);
+      } catch (error) {
+        console.warn("Could not follow the rewritten selected commit", error);
+      }
+    }
     const selector =
       requested.kind === "selected" ? selectedReviewSelector(project) : requested;
     const showGeneratedFiles = storage.getAppSettings().showGeneratedFiles;

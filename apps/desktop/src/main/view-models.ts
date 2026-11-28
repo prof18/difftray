@@ -41,6 +41,11 @@ import type {
 import { trustedEditorLaunchConfig } from "./security.js";
 
 export type {
+  DesktopReviewWorkspaceView,
+  FollowedCommitView
+} from "../shared/desktop-review-views.js";
+
+export type {
   ProjectReviewSummaryView,
   RecentProjectView,
   ReviewCommentView,

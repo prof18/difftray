@@ -1672,6 +1672,95 @@ describe("companion server core", () => {
     await expect(closeCode).resolves.toBe(1008);
   });
 
+  it("never answers with a workspace read that started before a selection change", async () => {
+    type Workspace = Awaited<ReturnType<CompanionDeps["loadWorkspaceView"]>>;
+    let generation = 0;
+    const loads: { generation: number; resolve: (workspace: Workspace) => void }[] = [];
+    const workspaceAt = (sha: string): Workspace => ({
+      ...testWorkspace("project-1"),
+      reviewTarget: { ...testWorkspace("project-1").reviewTarget, headSha: sha }
+    });
+    const { baseUrl } = await startServer({
+      loadWorkspaceView: () =>
+        new Promise<Workspace>((resolve) => {
+          loads.push({ generation, resolve });
+        }),
+      selectionGeneration: () => generation
+    });
+    const read = () =>
+      encryptedRequest({
+        baseUrl,
+        logicalMethod: "GET",
+        path: "/companion/v1/projects/project-1/workspace"
+      });
+    const headSha = (response: Awaited<ReturnType<typeof read>>) =>
+      (response.plain.body as { workspace: Workspace }).workspace.reviewTarget.headSha;
+
+    const before = read();
+    await waitFor(() => loads.length === 1);
+    generation += 1;
+    const after = read();
+    await waitFor(() => loads.length === 2);
+    loads[0]?.resolve(workspaceAt("old"));
+    await delay(50);
+    loads[1]?.resolve(workspaceAt("new"));
+
+    // The stale read retries once and joins the read that started after the change.
+    expect(headSha(await before)).toBe("new");
+    expect(headSha(await after)).toBe("new");
+    expect(loads.map((load) => load.generation)).toEqual([0, 1]);
+  });
+
+  it("reads again while the selection keeps changing, at most three loads per request", async () => {
+    type Workspace = Awaited<ReturnType<CompanionDeps["loadWorkspaceView"]>>;
+    let generation = 0;
+    const loads: { generation: number; resolve: (workspace: Workspace) => void }[] = [];
+    const workspaceAt = (sha: string): Workspace => ({
+      ...testWorkspace("project-1"),
+      reviewTarget: { ...testWorkspace("project-1").reviewTarget, headSha: sha }
+    });
+    const { baseUrl } = await startServer({
+      loadWorkspaceView: () =>
+        new Promise<Workspace>((resolve) => {
+          loads.push({ generation, resolve });
+        }),
+      selectionGeneration: () => generation
+    });
+    const read = () =>
+      encryptedRequest({
+        baseUrl,
+        logicalMethod: "GET",
+        path: "/companion/v1/projects/project-1/workspace"
+      });
+    const headSha = (response: Awaited<ReturnType<typeof read>>) =>
+      (response.plain.body as { workspace: Workspace }).workspace.reviewTarget.headSha;
+
+    // A second change during the retry reads once more.
+    const settled = read();
+    await waitFor(() => loads.length === 1);
+    generation += 1;
+    loads[0]?.resolve(workspaceAt("first"));
+    await waitFor(() => loads.length === 2);
+    generation += 1;
+    loads[1]?.resolve(workspaceAt("second"));
+    await waitFor(() => loads.length === 3);
+    loads[2]?.resolve(workspaceAt("third"));
+    expect(headSha(await settled)).toBe("third");
+    expect(loads.map((load) => load.generation)).toEqual([0, 1, 2]);
+
+    // A selection that never settles stops after three loads with the latest one.
+    const bounded = read();
+    await waitFor(() => loads.length === 4);
+    for (const index of [3, 4, 5]) {
+      generation += 1;
+      loads[index]?.resolve(workspaceAt(`load-${String(index)}`));
+      if (index < 5) await waitFor(() => loads.length === index + 2);
+    }
+    expect(headSha(await bounded)).toBe("load-5");
+    await delay(50);
+    expect(loads).toHaveLength(6);
+  });
+
   it("coalesces concurrent workspace loads per project", async () => {
     let loadCount = 0;
     let resolveWorkspace:
@@ -1824,6 +1913,45 @@ describe("companion file comments and review notes", () => {
       expect(capable.plain.body).toMatchObject({
         workspace: { fileComments: [fileComment], reviewNote }
       });
+    }
+  });
+
+  it("never sends the desktop-only followedCommit, whatever the capabilities", async () => {
+    const workspaceWithFollow = (projectId: string) => ({
+      ...workspaceWithFeedback(projectId),
+      followedCommit: { fromShortSha: "aaaaaaaaaaaa", toShortSha: "bbbbbbbbbbbb" }
+    });
+    const { baseUrl } = await startServer({
+      loadWorkspaceView: async (projectId) => workspaceWithFollow(projectId),
+      updateDiffTarget: async (projectId) => workspaceWithFollow(projectId)
+    });
+    const capabilities = [
+      COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES,
+      COMPANION_CAPABILITY_PROJECT_COMMIT_SUBJECT,
+      COMPANION_CAPABILITY_PROJECT_IDENTITY,
+      COMPANION_CAPABILITY_PROJECT_SUMMARY_STATE,
+      COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE,
+      COMPANION_CAPABILITY_WORKTREE_LABELS
+    ];
+
+    for (const request of [
+      { logicalMethod: "GET", path: "/companion/v1/projects/project-1/workspace" },
+      {
+        body: { mode: "working_tree" },
+        logicalMethod: "POST",
+        path: "/companion/v1/projects/project-1/diff-target"
+      }
+    ]) {
+      for (const requestCapabilities of [[], capabilities]) {
+        const response = await encryptedRequest({
+          baseUrl,
+          capabilities: requestCapabilities,
+          ...request
+        });
+        const workspace = (response.plain.body as { workspace: object }).workspace;
+
+        expect(Object.keys(workspace)).not.toContain("followedCommit");
+      }
     }
   });
 

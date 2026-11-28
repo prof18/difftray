@@ -288,6 +288,58 @@ export function shouldReloadWorkspaceAfterProjectChange(
   );
 }
 
+/**
+ * Whether a skipped project change must reload later: only a selection follow,
+ * for the active project, because the displayed commit is then out of date.
+ */
+export function shouldHoldProjectChangeForReplay(
+  reasons: readonly ProjectWatchReason[],
+  state: ProjectChangeRefreshState,
+  agentOpenPending = false
+): boolean {
+  return (
+    reasons.includes("selection_followed") &&
+    state.activeProjectId === state.eventProjectId &&
+    (agentOpenPending || !shouldReloadWorkspaceAfterProjectChange(state))
+  );
+}
+
+/**
+ * Whether a held selection follow reloads now; `state.eventProjectId` is its
+ * project. It waits for a pending agent open, which a reload would turn busy.
+ */
+export function shouldReplayProjectChange(
+  state: ProjectChangeRefreshState,
+  pending: boolean,
+  agentOpenPending = false
+): boolean {
+  return pending && !agentOpenPending && shouldReloadWorkspaceAfterProjectChange(state);
+}
+
+/** Whether the project already shows the commit a follow moved to, so no reload is needed. */
+export function isFollowDestinationShown(
+  shown: ReviewWorkspaceView | undefined,
+  projectId: string,
+  toSha: string
+): boolean {
+  return (
+    shown?.project.id === projectId &&
+    shown.reviewTarget.kind === "commit" &&
+    shown.reviewTarget.commitSha === toSha
+  );
+}
+
+/** Whether loaded file content still belongs to the displayed project and review target. */
+export function canApplyLoadedFileDiff(
+  currentWorkspace: ReviewWorkspaceView | undefined,
+  requested: { readonly projectId: string; readonly reviewTargetId: string }
+): currentWorkspace is ReviewWorkspaceView {
+  return (
+    currentWorkspace?.project.id === requested.projectId &&
+    currentWorkspace.reviewTarget.id === requested.reviewTargetId
+  );
+}
+
 export function carryLoadedDiffsForward(
   currentWorkspace: ReviewWorkspaceView | undefined,
   nextWorkspace: ReviewWorkspaceView

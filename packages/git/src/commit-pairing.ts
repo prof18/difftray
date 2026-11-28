@@ -21,14 +21,15 @@ const containmentMemo = new Map<string, Exclude<CommitContainment, "missing">>()
 export async function commitContainment(
   repoPath: string,
   commitSha: string,
-  tipSha: string
+  tipSha: string,
+  options: { readonly shallow?: boolean } = {}
 ): Promise<CommitContainment> {
   const key = `${repoPath}\0${commitSha}\0${tipSha}`;
   const known = containmentMemo.get(key);
   if (known) return known;
   // Asked before merge-base: a shallow clone can report a false "orphaned" that
   // deepening later corrects, so such an answer must not be kept.
-  const shallow = await isShallowRepository(repoPath);
+  const shallow = options.shallow ?? (await isShallowRepository(repoPath));
   const code = await gitExitCode(repoPath, [
     "merge-base",
     "--is-ancestor",
@@ -233,9 +234,10 @@ export async function pairFromRangePairing(
   input: RewrittenCommitInput
 ): Promise<string | null> {
   // Merges are invisible to range-diff and a root has no base, so neither carries.
-  if ((await parentCount(repoPath, input.commitSha)) !== 1) return null;
+  // The parent check runs only on a path that would return a pairing.
+  const isPlainCommit = async () => (await parentCount(repoPath, input.commitSha)) === 1;
   const paired = result.pairs.get(input.commitSha);
-  if (paired) return paired;
+  if (paired) return (await isPlainCommit()) ? paired : null;
   if (
     input.commitSha !== input.oldTipSha ||
     result.leftOnly.size !== 1 ||
@@ -243,6 +245,7 @@ export async function pairFromRangePairing(
     // range-diff leaves merges out; a merge that left the branch must not hide here.
     result.pairs.size + result.leftOnly.size !== result.leftCount ||
     !result.rightOnly.has(input.newTipSha) ||
+    !(await isPlainCommit()) ||
     (await parentCount(repoPath, input.newTipSha)) !== 1
   )
     return null;

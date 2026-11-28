@@ -371,3 +371,69 @@ describe("loadTargetSummaries", () => {
     expect(branch.files).toHaveLength(2);
   });
 });
+
+describe("selected contexts after a rewrite", () => {
+  /** A commit on b1, selected and inspected once, then amended. */
+  async function amendedSelection(
+    options: Parameters<typeof createReviewContextService>[1] = {}
+  ) {
+    const { root, store } = fixture();
+    const service = createReviewContextService(store, options);
+    git(root, "checkout", "--quiet", "-b", "b1");
+    writeFileSync(path.join(root, "feature.txt"), "feature\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "feature");
+    const oldSha = git(root, "rev-parse", "HEAD");
+    const registered = await service.inspect(root, { kind: "working-tree" });
+    store.updateProjectDefaultDiffTarget(registered.projectId, {
+      mode: "commit",
+      ref: oldSha
+    });
+    const first = await service.inspect(root, { kind: "selected" });
+    expect(first.selector).toEqual({ kind: "commit", commit: oldSha });
+    writeFileSync(path.join(root, "feature.txt"), "feature amended\n");
+    git(root, "add", ".");
+    git(root, "commit", "--quiet", "--amend", "--no-edit");
+    const newSha = git(root, "rev-parse", "HEAD");
+    return { root, store, service, oldSha, newSha, projectId: registered.projectId };
+  }
+
+  it("resolves the selected context to the rewrite of the selected commit", async () => {
+    const { root, service, newSha, store, projectId } = await amendedSelection();
+
+    const second = await service.inspect(root, { kind: "selected" });
+
+    expect(second.selector).toEqual({ kind: "commit", commit: newSha });
+    expect(store.getProject(projectId)?.defaultCommitRef).toBe(newSha);
+  });
+
+  it("keeps the selected commit while a follow is held", async () => {
+    const { root, service, oldSha } = await amendedSelection({
+      isFollowHeld: () => true
+    });
+
+    const second = await service.inspect(root, { kind: "selected" });
+
+    expect(second.selector).toEqual({ kind: "commit", commit: oldSha });
+  });
+
+  it("reports a follow through onFollowed", async () => {
+    const followed: string[] = [];
+    const { root, service, projectId } = await amendedSelection({
+      onFollowed: (id) => followed.push(id)
+    });
+
+    await service.inspect(root, { kind: "selected" });
+
+    expect(followed).toEqual([projectId]);
+  });
+
+  it("never follows an explicit commit selector", async () => {
+    const { root, service, oldSha, store, projectId } = await amendedSelection();
+
+    const context = await service.inspect(root, { kind: "commit", commit: oldSha });
+
+    expect(context.selector).toEqual({ kind: "commit", commit: oldSha });
+    expect(store.getProject(projectId)?.defaultCommitRef).toBe(oldSha);
+  });
+});

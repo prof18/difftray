@@ -72,4 +72,18 @@ describe("agent renderer selection", () => {
     selection.committed("/repo", "wrong-target", 3);
     expect(acknowledge).toHaveBeenCalledExactlyOnceWith({ ...request, status: "busy" });
   });
+  it("reports a pending open and calls onSettled when it settles or is cancelled", () => {
+    const settled = vi.fn();
+    const selection = createAgentOpenSelection(vi.fn(), settled);
+    expect(selection.isPending()).toBe(false);
+    selection.begin(request, 3);
+    expect(selection.isPending()).toBe(true);
+    selection.committed("/repo", "target", 3);
+    expect(selection.isPending()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(1);
+    selection.begin(request, 4);
+    selection.cancel("one");
+    expect(selection.isPending()).toBe(false);
+    expect(settled).toHaveBeenCalledTimes(2);
+  });
 });
