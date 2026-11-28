@@ -33,6 +33,7 @@ export {
   type LearnExcerptSource,
   type LearnStatus
 } from "./feedback-excerpt.js";
+export { PATCH_IDENTITY_VERSION, createFilePatchIdentity } from "./feedback-anchor.js";
 export {
   EARLIER_BODY_MAX_CHARS,
   LEARN_REPORT_TOP_PATHS,

@@ -31,6 +31,25 @@ import {
 } from "./git-diff-content.js";
 
 export {
+  commitContainment,
+  listBranchTips,
+  loadCommitFilePatch,
+  loadCommitFilePatches,
+  loadRangePairing,
+  pairFromRangePairing,
+  pairRewrittenCommit,
+  parseRangeDiff,
+  RANGE_DIFF_MAX_COMMITS,
+  RANGE_DIFF_SLACK,
+  resolveCommitAnchor,
+  type CommitAnchor,
+  type CommitContainment,
+  type RangeDiffResult,
+  type RangePairing,
+  type RewrittenCommitInput
+} from "./commit-pairing.js";
+
+export {
   commitExists,
   firstCommitTouchingPathSince,
   listPathCommits,

@@ -31,13 +31,21 @@ export async function gitOutputOrMaxBuffer(
   cwd: string,
   args: readonly string[]
 ): Promise<string | undefined> {
+  return (await gitPatchOutput(cwd, args))?.trimEnd();
+}
+
+/** Like gitOutputOrMaxBuffer, but keeps the output untrimmed so trailing spaces survive. */
+export async function gitPatchOutput(
+  cwd: string,
+  args: readonly string[]
+): Promise<string | undefined> {
   try {
     const { stdout } = await execFileAsync("git", ["-C", cwd, ...args], {
       encoding: "utf8",
       maxBuffer: maxPatchBytesPerFile + patchReadBufferPadding
     });
 
-    return stdout.trimEnd();
+    return stdout;
   } catch (error) {
     if (isMaxBufferError(error)) {
       return undefined;
@@ -77,6 +85,18 @@ export async function gitBuffer(cwd: string, args: readonly string[]): Promise<B
   });
 
   return Buffer.isBuffer(stdout) ? stdout : Buffer.from(stdout);
+}
+
+/** Runs Git and returns its exit code; rethrows errors that carry no exit code. */
+export async function gitExitCode(cwd: string, args: readonly string[]): Promise<number> {
+  try {
+    await execFileAsync("git", ["-C", cwd, ...args], { encoding: "utf8" });
+    return 0;
+  } catch (error) {
+    const code = (error as { readonly code?: unknown }).code;
+    if (typeof code === "number") return code;
+    throw error;
+  }
 }
 
 export async function sha256Command(
