@@ -493,6 +493,9 @@ export function createLearnHistoryService(
       const saved = parseFeedbackExcerpt(row.excerptJson);
       if (saved) return { excerpt: saved, excerptCommit: null, excerptSource: "saved" };
       if (row.kind === "note" || row.path === null) return unavailable;
+      // The code moved on since an outdated comment; reading it now would show code
+      // the comment was never about.
+      if (row.outdatedAt !== null) return unavailable;
       if (lookups >= cap || now() - excerptStartedMs > budgetMs) return notLookedUp;
 
       const filePath = row.path;

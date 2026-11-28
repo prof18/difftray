@@ -493,6 +493,9 @@ describe("LearnHistoryService status", () => {
     expect(item(result, "outdated line").status).toBe("diff_changed");
     expect(item(result, "outdated file").status).toBe("diff_changed");
     expect(item(result, "anchored line").status).toBe("active");
+    // Without a saved excerpt, the current code is not the code the comment was about.
+    expect(item(result, "outdated line").excerptSource).toBe("unavailable");
+    expect(item(result, "outdated file").excerptSource).toBe("unavailable");
   });
 
   it("reports comments of a project whose base branch was deleted as target_changed", async () => {
@@ -696,6 +699,36 @@ describe("LearnHistoryService excerpt rules", () => {
     expect(item(result, "commit additions").targetLabel).toBe(
       `commit ${head.slice(0, 7)}`
     );
+  });
+
+  it("does not recover an excerpt for an outdated comment without a saved one", async () => {
+    const root = initRepo();
+    write(root, "src/d.ts", numbered("added"));
+    const head = commitAll(root, "add");
+    const { sql, storage } = openFixture();
+    const project = register(storage, root);
+    const commitTarget = await currentTarget(storage, {
+      ...project,
+      defaultCommitRef: head,
+      defaultDiffTargetMode: "commit"
+    });
+    const outdated = await addLine(storage, project, {
+      body: "outdated commit line",
+      path: "src/d.ts",
+      target: commitTarget
+    });
+    sql(
+      "update review_comments set outdated_at = ? where id = ?",
+      "2026-11-28T10:00:00.000Z",
+      outdated
+    );
+
+    const result = await collector(storage).collect({ repoPath: root });
+
+    expect(item(result, "outdated commit line")).toMatchObject({
+      excerpt: null,
+      excerptSource: "unavailable"
+    });
   });
 
   it("reads working-tree deletions at the head commit with rule 4", async () => {
