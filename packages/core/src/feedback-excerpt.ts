@@ -210,7 +210,7 @@ export function parseFeedbackExcerpt(
   }
 }
 
-function splitTextLines(text: string): readonly string[] {
+export function splitTextLines(text: string): readonly string[] {
   if (text.length === 0) {
     return [];
   }
