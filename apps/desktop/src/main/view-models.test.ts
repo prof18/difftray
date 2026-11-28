@@ -557,6 +557,7 @@ describe("review comments", () => {
         id: "comment-1",
         lineEnd: 4,
         lineStart: 4,
+        outdatedAt: null,
         path: "src/App.tsx",
         previousPath: "src/OldApp.tsx",
         projectId: "project-1",

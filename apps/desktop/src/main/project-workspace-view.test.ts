@@ -147,6 +147,7 @@ describe("project workspace views", () => {
     } satisfies ReviewTarget;
     const note = {
       body: "Overall feedback.",
+      bodySavedAt: null,
       lastEditedBy: { kind: "human" as const },
       createdAt: "2026-01-01T00:00:00.000Z",
       dismissedAt: "2026-01-02T00:00:00.000Z",
@@ -259,6 +260,7 @@ function reviewCommentRecord(
     id: "comment-1",
     lineEnd: 1,
     lineStart: 1,
+    outdatedAt: null,
     path: "src/App.tsx",
     projectId: "project-1",
     reviewTargetId: "target-1",
@@ -284,6 +286,7 @@ function reviewFileCommentRecord(
     diffHash: "hash-1",
     excerptJson: null,
     id: "file-comment-1",
+    outdatedAt: null,
     path: "src/App.tsx",
     projectId: "project-1",
     reviewTargetId: "target-1",

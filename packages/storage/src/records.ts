@@ -44,8 +44,11 @@ export type ReviewTargetRecord = {
 };
 
 export type StoredReviewTargetRecord = ReviewTargetRecord & {
+  readonly anchorBranch?: string;
+  readonly anchorTipSha?: string;
   readonly createdAt: string;
   readonly lastUsedAt: string;
+  readonly rewrittenToSha?: string;
 };
 
 export type ReviewMarkInput = {
@@ -91,6 +94,7 @@ export type ReviewCommentRecord = Omit<
   readonly lastEditedBy: FeedbackActor;
   readonly createdAt: string;
   readonly id: string;
+  readonly outdatedAt: string | null;
   readonly updatedAt: string;
 };
 
@@ -114,6 +118,7 @@ export type ReviewFileCommentRecord = Omit<
   readonly lastEditedBy: FeedbackActor;
   readonly createdAt: string;
   readonly id: string;
+  readonly outdatedAt: string | null;
   readonly updatedAt: string;
 };
 
@@ -128,6 +133,7 @@ export type SaveReviewNoteInput = {
 export type ReviewNoteRecord = {
   readonly lastEditedBy: FeedbackActor;
   readonly body: string;
+  readonly bodySavedAt: string | null;
   readonly createdAt: string;
   readonly dismissedAt?: string;
   readonly excerptJson: string | null;

@@ -263,22 +263,34 @@ export function runMigrations(db: DatabaseSync): void {
   ensureColumn(db, "review_file_comments", "created_by_json", "text");
   ensureColumn(db, "review_file_comments", "last_edited_by_json", "text");
   ensureColumn(db, "review_notes", "last_edited_by_json", "text");
+  // The update triggers below name these columns, and on an existing database this
+  // block runs before the later ensureColumn calls.
+  ensureColumn(db, "review_comments", "outdated_at", "text");
+  ensureColumn(db, "review_file_comments", "outdated_at", "text");
+  ensureColumn(db, "review_comments", "excerpt_json", "text");
+  ensureColumn(db, "review_file_comments", "excerpt_json", "text");
   db.exec(`
     drop trigger if exists review_comments_feedback_update;
     create trigger review_comments_feedback_update after update on review_comments
     when old.body is not new.body or old.last_edited_by_json is not new.last_edited_by_json or old.created_by_json is not new.created_by_json
+      or old.review_target_id is not new.review_target_id or old.diff_hash is not new.diff_hash
+      or old.line_start is not new.line_start or old.line_end is not new.line_end
+      or old.outdated_at is not new.outdated_at
     begin
       update project_feedback_revisions set revision = revision + 1 where project_id = new.project_id;
     end;
     drop trigger if exists review_file_comments_feedback_update;
     create trigger review_file_comments_feedback_update after update on review_file_comments
     when old.body is not new.body or old.last_edited_by_json is not new.last_edited_by_json or old.created_by_json is not new.created_by_json
+      or old.review_target_id is not new.review_target_id or old.diff_hash is not new.diff_hash
+      or old.outdated_at is not new.outdated_at
     begin
       update project_feedback_revisions set revision = revision + 1 where project_id = new.project_id;
     end;
     drop trigger if exists review_notes_feedback_update;
     create trigger review_notes_feedback_update after update on review_notes
     when old.body is not new.body or old.last_edited_by_json is not new.last_edited_by_json or old.dismissed_at is not new.dismissed_at
+      or old.scope_id is not new.scope_id
     begin
       update project_feedback_revisions set revision = revision + 1 where project_id = new.project_id;
     end;
@@ -307,6 +319,24 @@ export function runMigrations(db: DatabaseSync): void {
   db.exec(`
     create index if not exists review_marks_lineage_path_idx
       on review_marks(lineage_id, path)
+  `);
+  ensureReviewTargetColumn(db, "anchor_branch", "text");
+  ensureReviewTargetColumn(db, "anchor_tip_sha", "text");
+  ensureReviewTargetColumn(db, "rewritten_to_sha", "text");
+  db.exec(`create index if not exists review_targets_rewritten_to_idx
+    on review_targets(project_id, rewritten_to_sha)`);
+  db.exec(`
+    create table if not exists review_feedback_moves (
+      id text primary key,
+      project_id text not null references projects(id) on delete cascade,
+      kind text not null check (kind in ('mark', 'comment', 'file_comment', 'note')),
+      item_id text not null,
+      from_json text not null,
+      to_json text not null,
+      moved_at text not null
+    );
+    create index if not exists review_feedback_moves_item_idx
+      on review_feedback_moves(project_id, item_id);
   `);
   ensureColumn(db, "review_comments", "excerpt_json", "text");
   ensureColumn(db, "review_file_comments", "excerpt_json", "text");

@@ -43,6 +43,9 @@ export type ReviewTargetRow = {
   readonly mode: "branch" | "commit" | "working_tree";
   readonly parent_sha: null | string;
   readonly project_id: string;
+  readonly anchor_branch?: null | string;
+  readonly anchor_tip_sha?: null | string;
+  readonly rewritten_to_sha?: null | string;
 };
 
 export type ProjectSettingsRow = {
@@ -76,6 +79,7 @@ export type ReviewCommentRow = {
   readonly id: string;
   readonly line_end: number;
   readonly line_start: number;
+  readonly outdated_at?: null | string;
   readonly path: string;
   readonly previous_path: null | string;
   readonly project_id: string;
@@ -92,6 +96,7 @@ export type ReviewFileCommentRow = {
   readonly diff_hash: string;
   readonly excerpt_json?: null | string;
   readonly id: string;
+  readonly outdated_at?: null | string;
   readonly path: string;
   readonly previous_path: null | string;
   readonly project_id: string;
@@ -102,6 +107,7 @@ export type ReviewFileCommentRow = {
 export type ReviewNoteRow = {
   readonly last_edited_by_json: null | string;
   readonly body: string;
+  readonly body_saved_at?: null | string;
   readonly created_at: string;
   readonly dismissed_at: null | string;
   readonly excerpt_json?: null | string;
@@ -136,6 +142,8 @@ export function projectRepositoryKeyFromRow(row: ProjectRow): ProjectRepositoryK
 
 export function reviewTargetFromRow(row: ReviewTargetRow): StoredReviewTargetRecord {
   return {
+    ...(row.anchor_branch ? { anchorBranch: row.anchor_branch } : {}),
+    ...(row.anchor_tip_sha ? { anchorTipSha: row.anchor_tip_sha } : {}),
     ...(row.base_ref_name ? { baseRefName: row.base_ref_name } : {}),
     ...(row.base_ref_sha ? { baseRefSha: row.base_ref_sha } : {}),
     ...(row.commit_sha ? { commitSha: row.commit_sha } : {}),
@@ -150,7 +158,8 @@ export function reviewTargetFromRow(row: ReviewTargetRow): StoredReviewTargetRec
     ...(row.merge_base_sha ? { mergeBaseSha: row.merge_base_sha } : {}),
     mode: row.mode,
     ...(row.parent_sha ? { parentSha: row.parent_sha } : {}),
-    projectId: row.project_id
+    projectId: row.project_id,
+    ...(row.rewritten_to_sha ? { rewrittenToSha: row.rewritten_to_sha } : {})
   };
 }
 
@@ -183,6 +192,7 @@ export function reviewCommentFromRow(row: ReviewCommentRow): ReviewCommentRecord
     id: row.id,
     lineEnd: row.line_end,
     lineStart: row.line_start,
+    outdatedAt: row.outdated_at ?? null,
     path: row.path,
     ...(row.previous_path ? { previousPath: row.previous_path } : {}),
     projectId: row.project_id,
@@ -203,6 +213,7 @@ export function reviewFileCommentFromRow(
     diffHash: row.diff_hash,
     excerptJson: row.excerpt_json ?? null,
     id: row.id,
+    outdatedAt: row.outdated_at ?? null,
     path: row.path,
     ...(row.previous_path ? { previousPath: row.previous_path } : {}),
     projectId: row.project_id,
@@ -215,6 +226,7 @@ export function reviewNoteFromRow(row: ReviewNoteRow): ReviewNoteRecord {
   return {
     lastEditedBy: parseFeedbackActor(row.last_edited_by_json),
     body: row.body,
+    bodySavedAt: row.body_saved_at ?? null,
     createdAt: row.created_at,
     ...(row.dismissed_at ? { dismissedAt: row.dismissed_at } : {}),
     excerptJson: row.excerpt_json ?? null,

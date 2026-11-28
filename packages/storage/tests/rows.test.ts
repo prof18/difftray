@@ -159,6 +159,7 @@ describe("storage row mappers", () => {
       id: "comment-1",
       lineEnd: 12,
       lineStart: 10,
+      outdatedAt: null,
       path: "src/app.ts",
       projectId: "project-1",
       reviewTargetId: "target-1",
@@ -192,6 +193,7 @@ describe("file comment and review note row mappers", () => {
       diffHash: "hash-a",
       excerptJson: null,
       id: "file-comment-1",
+      outdatedAt: null,
       path: "src/app.ts",
       projectId: "project-1",
       reviewTargetId: "target-1",
@@ -215,6 +217,7 @@ describe("file comment and review note row mappers", () => {
 
     expect(reviewNoteFromRow(row)).toEqual({
       body: "Overall.",
+      bodySavedAt: null,
       lastEditedBy: { kind: "human" },
       createdAt: "2026-01-01T00:00:00.000Z",
       excerptJson: null,

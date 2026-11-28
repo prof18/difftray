@@ -503,7 +503,7 @@ export function deleteReviewNote(db: DatabaseSync, scopeId: string): boolean {
   });
 }
 
-function reviewMarkId(input: ReviewMarkInput): string {
+export function reviewMarkId(input: ReviewMarkInput): string {
   return createHash("sha256")
     .update(
       JSON.stringify([

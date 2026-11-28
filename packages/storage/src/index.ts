@@ -107,6 +107,26 @@ import {
 } from "./review-store.js";
 import { runMigrations } from "./schema.js";
 import {
+  applyCommitCarry,
+  findCommitReviewTarget,
+  followProjectCommitRef,
+  initReviewTargetAnchor,
+  listCommitPairingCandidates,
+  listReviewTargetsRewrittenTo,
+  moveReviewComments,
+  moveReviewFileComments,
+  moveReviewMarks,
+  moveReviewNote,
+  setReviewTargetAnchor,
+  setReviewTargetRewrittenTo,
+  type ApplyCommitCarryInput,
+  type MoveReviewCommentsInput,
+  type MoveReviewFileCommentsInput,
+  type MoveReviewMarksInput,
+  type MoveReviewNoteInput,
+  type ReviewTargetAnchor
+} from "./feedback-move-store.js";
+import {
   advanceLearnCursor,
   deleteLearnCursor,
   deleteOrphanedLearnCursor,
@@ -212,6 +232,17 @@ export type {
   WorktreeLabelRecord
 } from "./worktree-label-store.js";
 export type { AdvanceLearnCursorResult } from "./learn-cursor-store.js";
+export type {
+  ApplyCommitCarryInput,
+  CommentMove,
+  FileCommentMove,
+  MarkMove,
+  MoveReviewCommentsInput,
+  MoveReviewFileCommentsInput,
+  MoveReviewMarksInput,
+  MoveReviewNoteInput,
+  ReviewTargetAnchor
+} from "./feedback-move-store.js";
 export type {
   LearnHistoryProjectInput,
   LearnHistoryQueryInput,
@@ -331,6 +362,40 @@ export type DifftrayStorage = {
   ) => readonly ReviewFileCommentRecord[];
   readonly listRecentProjects: () => readonly StoredProjectRecord[];
   readonly listLineageReviewMarks: (lineageId: string) => readonly ReviewMarkRecord[];
+  readonly setReviewTargetAnchor: (
+    reviewTargetId: string,
+    anchor: ReviewTargetAnchor
+  ) => void;
+  readonly initReviewTargetAnchor: (
+    reviewTargetId: string,
+    anchor: ReviewTargetAnchor
+  ) => boolean;
+  readonly listCommitPairingCandidates: (input: {
+    readonly projectId: string;
+    readonly excludeReviewTargetId: string;
+    readonly since: string;
+  }) => readonly StoredReviewTargetRecord[];
+  readonly setReviewTargetRewrittenTo: (
+    reviewTargetId: string,
+    sha: string | null
+  ) => void;
+  readonly followProjectCommitRef: (
+    projectId: string,
+    refs: { readonly fromRef: string; readonly toRef: string }
+  ) => boolean;
+  readonly listReviewTargetsRewrittenTo: (input: {
+    readonly projectId: string;
+    readonly sha: string;
+  }) => readonly StoredReviewTargetRecord[];
+  readonly findCommitReviewTarget: (input: {
+    readonly projectId: string;
+    readonly commitSha: string;
+  }) => StoredReviewTargetRecord | null;
+  readonly moveReviewMarks: (input: MoveReviewMarksInput) => void;
+  readonly moveReviewComments: (input: MoveReviewCommentsInput) => void;
+  readonly moveReviewFileComments: (input: MoveReviewFileCommentsInput) => void;
+  readonly moveReviewNote: (input: MoveReviewNoteInput) => boolean;
+  readonly applyCommitCarry: (input: ApplyCommitCarryInput) => boolean;
   readonly deleteLineageReviewMarks: (
     lineageId: string,
     paths: readonly string[],
@@ -490,6 +555,30 @@ export function openStorage(filename: string): DifftrayStorage {
       listReviewFileComments(db, reviewTargetId),
     listRecentProjects: () => listRecentProjects(db),
     listLineageReviewMarks: (lineageId) => listLineageReviewMarks(db, lineageId),
+    setReviewTargetAnchor: (reviewTargetId, anchor) => {
+      setReviewTargetAnchor(db, reviewTargetId, anchor);
+    },
+    initReviewTargetAnchor: (reviewTargetId, anchor) =>
+      initReviewTargetAnchor(db, reviewTargetId, anchor),
+    listCommitPairingCandidates: (input) => listCommitPairingCandidates(db, input),
+    setReviewTargetRewrittenTo: (reviewTargetId, sha) => {
+      setReviewTargetRewrittenTo(db, reviewTargetId, sha);
+    },
+    followProjectCommitRef: (projectId, refs) =>
+      followProjectCommitRef(db, projectId, refs),
+    listReviewTargetsRewrittenTo: (input) => listReviewTargetsRewrittenTo(db, input),
+    findCommitReviewTarget: (input) => findCommitReviewTarget(db, input),
+    moveReviewMarks: (input) => {
+      moveReviewMarks(db, input);
+    },
+    moveReviewComments: (input) => {
+      moveReviewComments(db, input);
+    },
+    moveReviewFileComments: (input) => {
+      moveReviewFileComments(db, input);
+    },
+    moveReviewNote: (input) => moveReviewNote(db, input),
+    applyCommitCarry: (input) => applyCommitCarry(db, input),
     deleteLineageReviewMarks: (lineageId, paths, keepReviewTargetId, writtenBefore) =>
       deleteLineageReviewMarks(db, lineageId, paths, keepReviewTargetId, writtenBefore),
     listReviewMarks: (reviewTargetId) => listReviewMarks(db, reviewTargetId),

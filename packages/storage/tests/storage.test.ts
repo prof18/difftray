@@ -1144,6 +1144,7 @@ describe("file comments and review notes", () => {
       diffHash: "hash-a",
       excerptJson: null,
       id: expect.any(String),
+      outdatedAt: null,
       path: "src/app.ts",
       previousPath: "src/old-app.ts",
       projectId: project.id,
@@ -1197,6 +1198,7 @@ describe("file comments and review notes", () => {
 
     expect(first).toEqual({
       body: "First pass.",
+      bodySavedAt: "2026-01-01T00:00:00.000Z",
       lastEditedBy: { kind: "human" },
       createdAt: "2026-01-01T00:00:00.000Z",
       excerptJson: null,
@@ -1215,6 +1217,7 @@ describe("file comments and review notes", () => {
     expect(second).toEqual({
       ...first,
       body: "Second pass.",
+      bodySavedAt: "2026-01-02T00:00:00.000Z",
       updatedAt: "2026-01-02T00:00:00.000Z"
     });
     expect(storage.getReviewNote("scope-1")).toEqual(second);
