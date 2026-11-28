@@ -46,6 +46,7 @@ import {
 
 /** Commit reviews last used longer ago than this are never pairing candidates. */
 export const CANDIDATE_MAX_AGE_DAYS = 30;
+const dayMs = 24 * 60 * 60 * 1000;
 
 const candidateConcurrency = 8;
 const pairingMemoLimit = 500;
@@ -360,6 +361,11 @@ export async function followRewrittenSelection(
     commitSha: selectedSha
   });
   if (!selected?.anchorBranch || !selected.anchorTipSha) return { project };
+  // The carry only pairs reviews used inside the candidate window; following an
+  // older one would leave its feedback behind. Loading it refreshes last_used_at,
+  // so the next load follows and carries.
+  if (Date.parse(selected.lastUsedAt) < Date.now() - CANDIDATE_MAX_AGE_DAYS * dayMs)
+    return { project };
   const branchTips = options.branchTips ?? (await listBranchTips(project.path));
   const tip = branchTips.get(selected.anchorBranch);
   if (tip === undefined) return { project, branchTips };
@@ -481,9 +487,7 @@ function listCandidates(
   project: StoredProjectRecord,
   reviewTargetId: string
 ): readonly StoredReviewTargetRecord[] {
-  const since = new Date(
-    Date.now() - CANDIDATE_MAX_AGE_DAYS * 24 * 60 * 60 * 1000
-  ).toISOString();
+  const since = new Date(Date.now() - CANDIDATE_MAX_AGE_DAYS * dayMs).toISOString();
   return storage.listCommitPairingCandidates({
     projectId: project.id,
     excludeReviewTargetId: reviewTargetId,

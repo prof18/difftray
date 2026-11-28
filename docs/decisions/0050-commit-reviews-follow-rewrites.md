@@ -98,7 +98,9 @@ commit targets have no lineage.
   selection made while the follow reads Git wins. Workspace loads for the window and
   the phone, and agent reads of the selected target, run the follow; the renderer
   and the phone are notified. A selection by `HEAD`, a branch name or a short SHA,
-  and a commit still on its branch, never follow.
+  and a commit still on its branch, never follow. A selected review last used more
+  than `CANDIDATE_MAX_AGE_DAYS` ago does not follow either, because the carry would
+  skip it; the load that shows it refreshes it, and the next load follows and carries.
 - **Agents.** Explicit agent read selectors (`--commit`, `--branch`) read exactly
   what they name and never follow. `review.open` opens and acknowledges exactly the
   target it was given, and no follow runs while an agent open is queued or waiting

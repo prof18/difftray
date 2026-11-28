@@ -921,6 +921,29 @@ describe("followRewrittenSelection", () => {
     return { ...fixture, a, oldA, text };
   }
 
+  it("does not follow a selected review older than the candidate window", async () => {
+    const fixture = await amendedSelection();
+    const longAgo = new Date(
+      Date.now() - (CANDIDATE_MAX_AGE_DAYS + 1) * 24 * 60 * 60 * 1000
+    ).toISOString();
+    fixture.sql(
+      "update review_targets set last_used_at = ? where id = ?",
+      longAgo,
+      fixture.oldC1.reviewTargetId
+    );
+
+    const result = await follow(fixture);
+
+    // The carry would skip a review this old, so following would leave its
+    // feedback behind; the selection stays until a load refreshes the review.
+    expect(result.followed).toBeUndefined();
+    expect(selected(fixture).defaultCommitRef).toBe(fixture.c1);
+
+    await fixture.load(fixture.c1);
+    const after = await follow(fixture);
+    expect(after.followed?.toSha).toBe(fixture.newC1);
+  });
+
   it("follows an amended selected commit and records a notice", async () => {
     const fixture = await amendedSelection();
 
