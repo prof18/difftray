@@ -10,7 +10,9 @@ import {
   type AgentResultMap,
   type AgentReviewContext
 } from "../shared/agent-protocol.js";
+import { feedbackItemForAgent } from "./agent-review-service.js";
 import { createReviewContextService } from "./review-context-service.js";
+import { outdatedLineExcerpt, outdatedPatchExcerpt } from "./view-models.js";
 import {
   formatExplicitReviewReport,
   type ExplicitReportWorkspace
@@ -98,7 +100,7 @@ export function createAgentExportService(
             content: {
               contextId: context.id,
               target: context.reviewTarget,
-              items,
+              items: items.map(feedbackItemForAgent),
               note: first.note,
               noteVersion: first.noteVersion
             },
@@ -129,7 +131,14 @@ export function createAgentExportService(
                 lineEnd: required(item.lineEnd),
                 createdAt: item.createdAt,
                 updatedAt: item.updatedAt,
-                ...(item.previousPath ? { previousPath: item.previousPath } : {})
+                ...(item.previousPath ? { previousPath: item.previousPath } : {}),
+                ...(item.outdated
+                  ? {
+                      outdated: {
+                        excerpt: outdatedLineExcerpt(item.outdatedExcerptJson)
+                      }
+                    }
+                  : {})
               })),
             fileComments: items
               .filter((item) => item.kind === "file")
@@ -142,7 +151,14 @@ export function createAgentExportService(
                 diffHash: required(item.diffHash),
                 createdAt: item.createdAt,
                 updatedAt: item.updatedAt,
-                ...(item.previousPath ? { previousPath: item.previousPath } : {})
+                ...(item.previousPath ? { previousPath: item.previousPath } : {}),
+                ...(item.outdated
+                  ? {
+                      outdated: {
+                        patch: outdatedPatchExcerpt(item.outdatedExcerptJson)
+                      }
+                    }
+                  : {})
               })),
             reviewNote: note
               ? {

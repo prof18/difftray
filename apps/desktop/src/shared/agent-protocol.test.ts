@@ -471,6 +471,66 @@ describe("method-specific success results", () => {
       AgentProtocolError
     );
   });
+  it("accepts only the literal outdated: true on line and file feedback", () => {
+    const feedbackResponse = (item: Record<string, unknown>) => ({
+      version: 1,
+      id: "transport-1",
+      ok: true,
+      result: {
+        items: [item],
+        total: 1,
+        nextCursor: null,
+        feedbackVersion: "f1",
+        noteVersion: "v1",
+        note: null
+      }
+    });
+    const line = {
+      id: "line",
+      kind: "line",
+      body: "Rename this.",
+      active: true,
+      path: "src/a.ts",
+      diffHash: "hash",
+      side: "additions",
+      lineStart: 1,
+      lineEnd: 1
+    };
+    const file = {
+      id: "file",
+      kind: "file",
+      body: "Split this.",
+      active: true,
+      path: "src/a.ts",
+      diffHash: "hash"
+    };
+    const overall = { id: "note", kind: "overall", body: "Note", active: true };
+
+    for (const item of [line, file]) {
+      const response = feedbackResponse({ ...item, outdated: true });
+      expect(parseAgentResponse(frame(response), "review.feedback")).toEqual(response);
+      for (const invalid of [false, "true", 1, null]) {
+        expect(() =>
+          parseAgentResponse(
+            frame(feedbackResponse({ ...item, outdated: invalid })),
+            "review.feedback"
+          )
+        ).toThrow(AgentProtocolError);
+      }
+      expect(() =>
+        parseAgentResponse(
+          frame(feedbackResponse({ ...item, outdated: true, outdatedExcerptJson: "{}" })),
+          "review.feedback"
+        )
+      ).toThrow(AgentProtocolError);
+    }
+    expect(() =>
+      parseAgentResponse(
+        frame(feedbackResponse({ ...overall, outdated: true })),
+        "review.feedback"
+      )
+    ).toThrow(AgentProtocolError);
+  });
   it("accepts canonical absolute project IDs and long Git ref labels", () => {
     const projectId = "/Users/mg/Workspace/" + "deep/".repeat(35) + "repo";
     const target = {

@@ -1,5 +1,6 @@
 import {
   buildLineExcerpt,
+  parseFeedbackExcerpt,
   type FileDiff,
   type FileReviewState,
   type ReviewCommentReportContext,
@@ -11,7 +12,6 @@ import type {
   ProjectReviewSummaryView,
   RecentProjectView,
   ReviewCommentView,
-  ReviewFileCommentView,
   ReviewFileDiffContentView,
   ReviewFileView,
   ReviewNoteView,
@@ -38,9 +38,15 @@ import type {
   StoredProjectRecord
 } from "@difftray/storage";
 
+import type {
+  DesktopReviewCommentView,
+  DesktopReviewFileCommentView
+} from "../shared/desktop-review-views.js";
 import { trustedEditorLaunchConfig } from "./security.js";
 
 export type {
+  DesktopReviewCommentView,
+  DesktopReviewFileCommentView,
   DesktopReviewWorkspaceView,
   FollowedCommitView
 } from "../shared/desktop-review-views.js";
@@ -332,7 +338,9 @@ export function reviewFileView(
   };
 }
 
-export function reviewCommentView(comment: ReviewCommentRecord): ReviewCommentView {
+export function reviewCommentView(
+  comment: ReviewCommentRecord
+): DesktopReviewCommentView {
   return {
     createdBy: comment.createdBy,
     lastEditedBy: comment.lastEditedBy,
@@ -343,6 +351,9 @@ export function reviewCommentView(comment: ReviewCommentRecord): ReviewCommentVi
     lineEnd: comment.lineEnd,
     lineStart: comment.lineStart,
     path: comment.path,
+    ...(comment.outdatedAt !== null
+      ? { outdated: { excerpt: outdatedLineExcerpt(comment.excerptJson) } }
+      : {}),
     ...(comment.previousPath ? { previousPath: comment.previousPath } : {}),
     side: comment.side,
     updatedAt: comment.updatedAt
@@ -351,7 +362,7 @@ export function reviewCommentView(comment: ReviewCommentRecord): ReviewCommentVi
 
 export function reviewFileCommentView(
   comment: ReviewFileCommentRecord
-): ReviewFileCommentView {
+): DesktopReviewFileCommentView {
   return {
     createdBy: comment.createdBy,
     lastEditedBy: comment.lastEditedBy,
@@ -359,10 +370,29 @@ export function reviewFileCommentView(
     createdAt: comment.createdAt,
     diffHash: comment.diffHash,
     id: comment.id,
+    ...(comment.outdatedAt !== null
+      ? { outdated: { patch: outdatedPatchExcerpt(comment.excerptJson) } }
+      : {}),
     path: comment.path,
     ...(comment.previousPath ? { previousPath: comment.previousPath } : {}),
     updatedAt: comment.updatedAt
   };
+}
+
+/** The stored excerpt lines of an outdated line comment; [] when it is missing. */
+export function outdatedLineExcerpt(
+  excerptJson: string | null | undefined
+): NonNullable<DesktopReviewCommentView["outdated"]>["excerpt"] {
+  const excerpt = parseFeedbackExcerpt(excerptJson);
+  return excerpt?.kind === "lines" ? excerpt.lines : [];
+}
+
+/** The stored patch lines of an outdated file comment; [] when it is missing. */
+export function outdatedPatchExcerpt(
+  excerptJson: string | null | undefined
+): readonly string[] {
+  const excerpt = parseFeedbackExcerpt(excerptJson);
+  return excerpt?.kind === "patch" ? excerpt.lines : [];
 }
 
 export function reviewNoteView(

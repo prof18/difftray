@@ -2,6 +2,7 @@ import {
   createDiffHash,
   createReviewTargetId,
   formatReviewCommentsReport,
+  OUTDATED_PROMPT_LINE,
   type ReviewTarget
 } from "@difftray/core";
 import type { GitFileDiffSummary, GitLoadedFileDiff } from "@difftray/git";
@@ -202,6 +203,41 @@ describe("explicit review feedback", () => {
         targetLabel: reviewTargetLabel(workspace().reviewTarget)
       })
     );
+  });
+
+  it("reports an outdated comment with its stored excerpt as context", async () => {
+    const loadFile = vi.fn(async () => gitDiff);
+    const base = workspace();
+    const [comment] = base.comments;
+    const [fileComment] = base.fileComments ?? [];
+    if (!comment || !fileComment) throw new Error("Missing comment fixture");
+    const state = {
+      ...base,
+      comments: [
+        {
+          ...comment,
+          outdated: {
+            excerpt: [
+              { kind: "context" as const, lineNumber: 1, text: "stored before" },
+              { kind: "commented" as const, lineNumber: 2, text: "stored commented" }
+            ]
+          }
+        }
+      ],
+      fileComments: [{ ...fileComment, outdated: { patch: ["@@ -1 +1 @@"] } }]
+    };
+
+    const report = await formatExplicitReviewReport("/repo", target, state, {
+      ...dependencies,
+      loadFile
+    });
+
+    expect(loadFile).not.toHaveBeenCalled();
+    expect(report).toContain(`${OUTDATED_PROMPT_LINE}\n\n> Fix this`);
+    expect(report).toContain(`${OUTDATED_PROMPT_LINE}\n\n> File feedback`);
+    expect(report).toContain("stored before");
+    expect(report).toContain("stored commented");
+    expect(report).not.toContain("+new");
   });
 
   it("omits excerpts when loaded diff or workspace belongs to another target", async () => {

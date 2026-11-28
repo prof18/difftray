@@ -40,6 +40,8 @@ export type LearnHistoryRow = {
   readonly createdBy: FeedbackActor | null;
   readonly lastEditedBy: FeedbackActor;
   readonly dismissedAt: string | null;
+  /** When a comment's stored excerpt stopped matching its code; null for notes. */
+  readonly outdatedAt: string | null;
   readonly target: StoredReviewTargetRecord | null;
 };
 
@@ -67,6 +69,7 @@ type Row = {
   readonly created_by_json: string | null;
   readonly last_edited_by_json: string | null;
   readonly dismissed_at: string | null;
+  readonly outdated_at: string | null;
   readonly t_id: string | null;
   readonly t_project_id: string | null;
   readonly t_mode: ReviewTargetRow["mode"] | null;
@@ -108,21 +111,21 @@ const feedbackQuery = `with scope as (
  select 'line' as kind, c.id, c.project_id, c.body, c.path, c.previous_path, c.side,
  c.line_start, c.line_end, c.diff_hash, c.review_target_id, null as scope_id,
  c.excerpt_json, c.created_at, c.updated_at, c.created_by_json, c.last_edited_by_json,
- null as dismissed_at, ${targetColumns}
+ null as dismissed_at, c.outdated_at, ${targetColumns}
  from review_comments c join scope s on s.project_id = c.project_id
  left join review_targets t on t.id = c.review_target_id
  where s.since is null or c.created_at >= s.since
  union all
  select 'file', c.id, c.project_id, c.body, c.path, c.previous_path, null, null, null,
  c.diff_hash, c.review_target_id, null, c.excerpt_json, c.created_at, c.updated_at,
- c.created_by_json, c.last_edited_by_json, null, ${targetColumns}
+ c.created_by_json, c.last_edited_by_json, null, c.outdated_at, ${targetColumns}
  from review_file_comments c join scope s on s.project_id = c.project_id
  left join review_targets t on t.id = c.review_target_id
  where s.since is null or c.created_at >= s.since
  union all
  select 'note', n.scope_id, n.project_id, n.body, null, null, null, null, null, null,
  null, n.scope_id, n.excerpt_json, n.created_at, n.updated_at, null,
- n.last_edited_by_json, n.dismissed_at, ${nullTargetColumns}
+ n.last_edited_by_json, n.dismissed_at, null, ${nullTargetColumns}
  from review_notes n join scope s on s.project_id = n.project_id
  where s.since is null or (n.body_saved_at is not null and n.body_saved_at >= s.since)
 )`;
@@ -195,6 +198,7 @@ function historyRow(row: Row): LearnHistoryRow {
     lastEditedBy: parseFeedbackActor(row.last_edited_by_json),
     lineEnd: row.line_end,
     lineStart: row.line_start,
+    outdatedAt: row.outdated_at,
     path: row.path,
     previousPath: row.previous_path,
     projectId: row.project_id,

@@ -200,6 +200,85 @@ describe("agent review reads", { timeout: 20_000 }, () => {
       rmSync(root, { recursive: true, force: true });
     }
   });
+  it("flags outdated feedback and never returns its stored excerpt", async () => {
+    const root = realpathSync(mkdtempSync(path.join(tmpdir(), "difftray-reads-")));
+    const storage = openStorage(":memory:");
+    const git = (...args: string[]) =>
+      execFileSync("git", ["-C", root, ...args], { stdio: "ignore" });
+    try {
+      git("init", "-b", "main");
+      git("config", "user.email", "test@example.com");
+      git("config", "user.name", "Test");
+      writeFileSync(path.join(root, "a.txt"), "before\n");
+      git("add", ".");
+      git("commit", "-m", "initial");
+      writeFileSync(path.join(root, "a.txt"), "after\n");
+      const service = createAgentReviewService(storage);
+      const inspected = await service.inspect({
+        repoPath: root,
+        selector: { kind: "working-tree" }
+      });
+      const [listed] = (await service.files({ contextId: inspected.contextId })).files;
+      const diffHash = listed?.diffHash ?? "missing";
+      const outdated = storage.createReviewComment({
+        projectId: inspected.projectId,
+        reviewTargetId: inspected.targetId,
+        path: "a.txt",
+        diffHash,
+        side: "additions",
+        lineStart: 1,
+        lineEnd: 1,
+        body: "Outdated"
+      });
+      storage.createReviewComment({
+        projectId: inspected.projectId,
+        reviewTargetId: inspected.targetId,
+        path: "a.txt",
+        diffHash,
+        side: "additions",
+        lineStart: 1,
+        lineEnd: 1,
+        body: "Anchored"
+      });
+      storage.moveReviewComments({
+        projectId: inspected.projectId,
+        toReviewTargetId: inspected.targetId,
+        movedAt: "2026-11-28T10:00:00.000Z",
+        moves: [
+          {
+            id: outdated.id,
+            fromReviewTargetId: inspected.targetId,
+            fromDiffHash: diffHash,
+            diffHash,
+            lineStart: 1,
+            lineEnd: 1,
+            excerptJson: JSON.stringify({
+              version: 1,
+              kind: "lines",
+              side: "additions",
+              lines: [{ kind: "commented", lineNumber: 1, text: "stored excerpt" }],
+              truncated: false
+            }),
+            outdated: true
+          }
+        ]
+      });
+
+      const feedback = await service.feedback({ contextId: inspected.contextId });
+      const byBody = new Map(feedback.items.map((item) => [item.body, item]));
+
+      expect(byBody.get("Outdated")).toMatchObject({ active: true, outdated: true });
+      expect("outdated" in (byBody.get("Anchored") ?? {})).toBe(false);
+      for (const item of feedback.items) {
+        expect(Object.keys(item)).not.toContain("outdatedExcerptJson");
+      }
+      expect(JSON.stringify(feedback)).not.toContain("stored excerpt");
+    } finally {
+      storage.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
   it("rejects unknown contexts without returning a partial page", async () => {
     const storage = openStorage(":memory:");
     try {

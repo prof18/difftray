@@ -184,3 +184,126 @@ it("keeps note revisions independent from line feedback and tracks restore/delet
   expect(s.listAgentFeedbackPage(input).note).toBeNull();
   s.close();
 });
+
+it("flags outdated comments and file comments as active and outdated", () => {
+  const s = openStorage(":memory:");
+  s.upsertProject({ id: "p", name: "P", path: "/p" });
+  s.upsertReviewTarget({
+    id: "t",
+    projectId: "p",
+    mode: "working_tree",
+    headKind: "working_tree"
+  });
+  const lineExcerpt = JSON.stringify({
+    version: 1,
+    kind: "lines",
+    side: "additions",
+    lines: [{ kind: "commented", lineNumber: 1, text: "old" }],
+    truncated: false
+  });
+  const patchExcerpt = JSON.stringify({
+    version: 1,
+    kind: "patch",
+    lines: ["@@ -1 +1 @@"],
+    truncated: false
+  });
+  const outdated = s.createReviewComment({
+    projectId: "p",
+    reviewTargetId: "t",
+    path: "a",
+    diffHash: "h",
+    side: "additions",
+    lineStart: 1,
+    lineEnd: 1,
+    body: "outdated"
+  });
+  const anchored = s.createReviewComment({
+    projectId: "p",
+    reviewTargetId: "t",
+    path: "a",
+    diffHash: "h",
+    side: "additions",
+    lineStart: 2,
+    lineEnd: 2,
+    body: "anchored"
+  });
+  const outdatedFile = s.createReviewFileComment({
+    projectId: "p",
+    reviewTargetId: "t",
+    path: "a",
+    diffHash: "h",
+    body: "outdated file"
+  });
+  const anchoredFile = s.createReviewFileComment({
+    projectId: "p",
+    reviewTargetId: "t",
+    path: "b",
+    diffHash: "h",
+    body: "anchored file"
+  });
+  const movedAt = "2026-11-28T10:00:00.000Z";
+  s.moveReviewComments({
+    projectId: "p",
+    toReviewTargetId: "t",
+    movedAt,
+    moves: [
+      {
+        id: outdated.id,
+        fromReviewTargetId: "t",
+        fromDiffHash: "h",
+        diffHash: "h",
+        lineStart: 1,
+        lineEnd: 1,
+        excerptJson: lineExcerpt,
+        outdated: true
+      }
+    ]
+  });
+  s.moveReviewFileComments({
+    projectId: "p",
+    toReviewTargetId: "t",
+    movedAt,
+    moves: [
+      {
+        id: outdatedFile.id,
+        fromReviewTargetId: "t",
+        fromDiffHash: "h",
+        diffHash: "h",
+        excerptJson: patchExcerpt,
+        outdated: true
+      }
+    ]
+  });
+
+  const page = s.listAgentFeedbackPage({
+    projectId: "p",
+    reviewTargetId: "t",
+    noteScopeId: "scope",
+    files: [
+      { path: "a", diffHash: "h", visible: true },
+      { path: "b", diffHash: "h", visible: true }
+    ],
+    includeInactive: false,
+    limit: 10,
+    offset: 0
+  });
+  const byId = new Map(page.items.map((item) => [item.id, item]));
+
+  expect(page.total).toBe(4);
+  expect(byId.get(outdated.id)).toMatchObject({
+    active: true,
+    outdated: true,
+    outdatedExcerptJson: lineExcerpt
+  });
+  expect(byId.get(outdatedFile.id)).toMatchObject({
+    active: true,
+    outdated: true,
+    outdatedExcerptJson: patchExcerpt
+  });
+  for (const id of [anchored.id, anchoredFile.id]) {
+    expect(byId.get(id)?.active).toBe(true);
+    expect("outdated" in (byId.get(id) ?? {})).toBe(false);
+    expect("outdatedExcerptJson" in (byId.get(id) ?? {})).toBe(false);
+  }
+  s.close();
+});

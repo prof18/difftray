@@ -241,6 +241,90 @@ describe("project workspace views", () => {
     expect("followedCommit" in reviewWorkspaceView(input)).toBe(false);
   });
 
+  it("carries the outdated state and stored excerpt of outdated comments", () => {
+    const excerptLines = [
+      { kind: "context" as const, lineNumber: 4, text: "const before = 1;" },
+      { kind: "commented" as const, lineNumber: 5, text: "const value = 2;" }
+    ];
+    const workspace = reviewWorkspaceView({
+      comments: [
+        reviewCommentRecord({
+          excerptJson: JSON.stringify({
+            version: 1,
+            kind: "lines",
+            side: "additions",
+            lines: excerptLines,
+            truncated: false
+          }),
+          id: "outdated",
+          outdatedAt: "2026-11-28T10:00:00.000Z"
+        }),
+        reviewCommentRecord({
+          id: "outdated-without-excerpt",
+          outdatedAt: "2026-11-28T10:00:00.000Z"
+        }),
+        reviewCommentRecord({
+          excerptJson: JSON.stringify({
+            version: 1,
+            kind: "patch",
+            lines: ["@@ -1 +1 @@"],
+            truncated: false
+          }),
+          id: "outdated-other-kind",
+          outdatedAt: "2026-11-28T10:00:00.000Z"
+        }),
+        reviewCommentRecord({ id: "anchored" })
+      ],
+      fileComments: [
+        reviewFileCommentRecord({
+          excerptJson: JSON.stringify({
+            version: 1,
+            kind: "patch",
+            lines: ["@@ -1 +1 @@", "-old", "+new"],
+            truncated: false
+          }),
+          id: "outdated-file",
+          outdatedAt: "2026-11-28T10:00:00.000Z"
+        }),
+        reviewFileCommentRecord({ id: "anchored-file" })
+      ],
+      files: [reviewFileStateWithSummary("src/App.tsx", { diffHash: "hash-1" })],
+      progress: { reviewedVisibleFiles: 0, totalVisibleReviewableFiles: 1 },
+      project: {
+        createdAt: "2026-01-01T00:00:00.000Z",
+        id: "project-1",
+        name: "Difftray",
+        path: "/repo/difftray",
+        updatedAt: "2026-01-01T00:00:00.000Z"
+      },
+      reviewNote: null,
+      reviewTarget: {
+        headRefName: "main",
+        headSha: "head-sha",
+        kind: "working_tree",
+        projectId: "project-1"
+      },
+      reviewTargetId: "target-1"
+    });
+    const commentsById = new Map(
+      workspace.comments.map((comment) => [comment.id, comment])
+    );
+    const fileCommentsById = new Map(
+      (workspace.fileComments ?? []).map((comment) => [comment.id, comment])
+    );
+
+    expect(commentsById.get("outdated")?.outdated).toEqual({ excerpt: excerptLines });
+    expect(commentsById.get("outdated-without-excerpt")?.outdated).toEqual({
+      excerpt: []
+    });
+    expect(commentsById.get("outdated-other-kind")?.outdated).toEqual({ excerpt: [] });
+    expect("outdated" in (commentsById.get("anchored") ?? {})).toBe(false);
+    expect(fileCommentsById.get("outdated-file")?.outdated).toEqual({
+      patch: ["@@ -1 +1 @@", "-old", "+new"]
+    });
+    expect("outdated" in (fileCommentsById.get("anchored-file") ?? {})).toBe(false);
+  });
+
   it("keeps only comments for the active target and current diff hash", () => {
     expect(
       activeReviewCommentViews(
@@ -280,7 +364,9 @@ describe("project workspace views", () => {
 function reviewCommentRecord(
   patch: Partial<{
     readonly diffHash: string;
+    readonly excerptJson: string;
     readonly id: string;
+    readonly outdatedAt: string;
     readonly path: string;
     readonly reviewTargetId: string;
   }>
@@ -308,7 +394,9 @@ function reviewCommentRecord(
 function reviewFileCommentRecord(
   patch: Partial<{
     readonly diffHash: string;
+    readonly excerptJson: string;
     readonly id: string;
+    readonly outdatedAt: string;
     readonly previousPath: string;
     readonly reviewTargetId: string;
   }>

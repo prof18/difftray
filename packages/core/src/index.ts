@@ -196,17 +196,25 @@ export type ReviewFeedbackAttribution = {
   readonly lastEditedBy?: ReviewFeedbackActor;
 };
 
+/** Printed right before the body of a comment whose code changed. */
+export const OUTDATED_PROMPT_LINE =
+  "Code changed since this comment; verify it still applies.";
+
 export type ReviewCommentReportItem = ReviewFeedbackAttribution & {
   readonly body: string;
   readonly context?: ReviewCommentReportContext;
   readonly lineEnd: number;
   readonly lineStart: number;
+  /** The stored excerpt no longer matches the code. */
+  readonly outdated?: boolean;
   readonly path: string;
   readonly side: ReviewCommentSide;
 };
 
 export type ReviewFileCommentReportItem = ReviewFeedbackAttribution & {
   readonly body: string;
+  /** The stored excerpt no longer matches the code. */
+  readonly outdated?: boolean;
   readonly path: string;
 };
 
@@ -480,12 +488,16 @@ function formatReportAttribution(item: ReviewFeedbackAttribution): string {
   return parts.length ? `${parts.join(" · ")}\n` : "";
 }
 
+function formatOutdatedLine(item: { readonly outdated?: boolean }): string {
+  return item.outdated === true ? `${OUTDATED_PROMPT_LINE}\n\n` : "";
+}
+
 function formatReviewFileCommentReportItem(
   comment: ReviewFileCommentReportItem,
   index: number
 ): string {
   return renderTemplate(reviewFileCommentReportItemTemplate, {
-    commentBody: `${formatReportAttribution(comment)}${formatCommentBody(comment.body)}`,
+    commentBody: `${formatOutdatedLine(comment)}${formatReportAttribution(comment)}${formatCommentBody(comment.body)}`,
     index: String(index),
     path: formatReportPath(comment.path)
   });
@@ -496,7 +508,7 @@ function formatReviewCommentReportItem(
   index: number
 ): string {
   return renderTemplate(reviewCommentReportItemTemplate, {
-    commentBody: `${formatReportAttribution(comment)}${formatCommentBody(comment.body)}`,
+    commentBody: `${formatOutdatedLine(comment)}${formatReportAttribution(comment)}${formatCommentBody(comment.body)}`,
     diffContext: formatCommentContext(comment),
     index: String(index),
     location: formatCommentLocation(comment),

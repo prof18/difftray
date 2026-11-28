@@ -847,7 +847,11 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
         }
 
         return {
-          body: { comments: (await loadWorkspaceSingleFlight(projectId)).comments },
+          body: {
+            comments: withoutOutdatedItems(
+              (await loadWorkspaceSingleFlight(projectId)).comments
+            )
+          },
           status: 200
         };
       },
@@ -897,7 +901,7 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
         const comment = await deps.updateComment({ ...parsed.value, commentId });
 
         return comment
-          ? { body: { comment }, status: 200 }
+          ? { body: { comment: withoutOutdated(comment) }, status: 200 }
           : { body: companionError("not_found", "Comment not found"), status: 404 };
       },
       method: "PATCH",
@@ -977,7 +981,7 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
           });
 
           return fileComment
-            ? { body: { fileComment }, status: 200 }
+            ? { body: { fileComment: withoutOutdated(fileComment) }, status: 200 }
             : {
                 body: companionError("not_found", "File comment not found"),
                 status: 404
@@ -1227,11 +1231,31 @@ function workspaceForCapabilities(
   } as Record<string, unknown>;
   // Desktop-only; the phone parses the workspace with exact key lists.
   delete compatibleWorkspace.followedCommit;
+  // The phone would draw outdated comments at their old lines.
+  compatibleWorkspace.comments = withoutOutdatedItems(workspace.comments);
+  if (workspace.fileComments) {
+    compatibleWorkspace.fileComments = withoutOutdatedItems(workspace.fileComments);
+  }
   if (!capabilities.includes(COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES)) {
     delete compatibleWorkspace.fileComments;
     delete compatibleWorkspace.reviewNote;
   }
   return compatibleWorkspace as ReviewWorkspaceView;
+}
+
+/** Drops desktop-only outdated comments, which the phone never receives. */
+function withoutOutdatedItems<T extends object>(items: readonly T[]): T[] {
+  return items.filter((item) => !("outdated" in item));
+}
+
+/**
+ * A copy of the view without the desktop-only outdated key, for a phone that
+ * edits a comment it held from before the comment became outdated.
+ */
+function withoutOutdated<T extends object>(view: T): T {
+  const copy = { ...view } as Record<string, unknown>;
+  delete copy.outdated;
+  return copy as T;
 }
 
 async function staleTargetAsConflict(

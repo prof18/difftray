@@ -9,6 +9,7 @@ import {
   createReviewTargetId,
   detectGeneratedFile,
   formatReviewCommentsReport,
+  OUTDATED_PROMPT_LINE,
   resolveReviewStates,
   type FileDiff,
   type ReviewMark,
@@ -467,6 +468,50 @@ describe("review comment reports", () => {
         ""
       ].join("\n")
     );
+  });
+
+  it("flags outdated line and file comments right before their bodies", () => {
+    expect(OUTDATED_PROMPT_LINE).toBe(
+      "Code changed since this comment; verify it still applies."
+    );
+    const report = formatReviewCommentsReport({
+      comments: [
+        {
+          body: "Rename this.",
+          context: {
+            lines: [
+              { kind: "context", lineNumber: 4, text: "const before = 1;" },
+              { kind: "commented", lineNumber: 5, text: "const stored = 2;" }
+            ],
+            side: "additions"
+          },
+          lineEnd: 5,
+          lineStart: 5,
+          outdated: true,
+          path: "src/a.ts",
+          side: "additions"
+        },
+        {
+          body: "Keep this.",
+          lineEnd: 9,
+          lineStart: 9,
+          path: "src/a.ts",
+          side: "additions"
+        }
+      ],
+      fileComments: [
+        { body: "Split this file.", outdated: true, path: "src/a.ts" },
+        { body: "Needs docs.", path: "README.md" }
+      ],
+      projectName: "Difftray"
+    });
+
+    expect(report).toContain(`${OUTDATED_PROMPT_LINE}\n\n> Rename this.`);
+    expect(report).toContain(`${OUTDATED_PROMPT_LINE}\n\n> Split this file.`);
+    expect(report).toContain("const stored = 2;");
+    expect(report.split(OUTDATED_PROMPT_LINE)).toHaveLength(3);
+    expect(report).not.toContain(`${OUTDATED_PROMPT_LINE}\n\n> Keep this.`);
+    expect(report).not.toContain(`${OUTDATED_PROMPT_LINE}\n\n> Needs docs.`);
   });
 
   it("tells the agent how to reproduce a branch comparison", () => {

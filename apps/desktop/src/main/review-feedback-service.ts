@@ -18,8 +18,8 @@ import {
   reviewCommentReportTarget,
   reviewTargetLabel,
   summarizePatch,
-  type ReviewFileDiffContentView,
-  type ReviewWorkspaceView
+  type DesktopReviewWorkspaceView,
+  type ReviewFileDiffContentView
 } from "./view-models.js";
 
 type LoadFile = (
@@ -37,12 +37,12 @@ type LoadSummary = (
 type ResolveTarget = (projectPath: string, target: ReviewTarget) => Promise<ReviewTarget>;
 
 export type ExplicitReportWorkspace = Pick<
-  ReviewWorkspaceView,
+  DesktopReviewWorkspaceView,
   "comments" | "fileComments" | "reviewTarget" | "reviewNote"
 > & {
-  readonly project: Pick<ReviewWorkspaceView["project"], "name">;
+  readonly project: Pick<DesktopReviewWorkspaceView["project"], "name">;
   readonly files: readonly Pick<
-    ReviewWorkspaceView["files"][number],
+    DesktopReviewWorkspaceView["files"][number],
     "path" | "previousPath" | "diffHash" | "visible"
   >[];
 };
@@ -78,7 +78,14 @@ export async function formatExplicitReviewReport(
   const stableBefore =
     beforeTarget !== null &&
     createReviewTargetId(beforeTarget) === createReviewTargetId(target);
-  const uniquePaths = [...new Set(workspace.comments.map((comment) => comment.path))];
+  // Outdated comments print their stored excerpt, so only anchored ones read Git.
+  const uniquePaths = [
+    ...new Set(
+      workspace.comments
+        .filter((comment) => !comment.outdated)
+        .map((comment) => comment.path)
+    )
+  ];
   const diffEntries = await Promise.all(
     stableBefore
       ? uniquePaths.map(async (filePath) => {
@@ -137,7 +144,14 @@ export async function formatExplicitReviewReport(
       : []
   );
   const diffByPath = new Map<string, ReviewFileDiffContentView | null>(diffEntries);
-  const comments = workspace.comments.map((comment) => {
+  const comments = workspace.comments.map(({ outdated, ...comment }) => {
+    if (outdated) {
+      return {
+        ...comment,
+        context: { lines: outdated.excerpt, side: comment.side },
+        outdated: true
+      };
+    }
     const file = workspace.files.find((candidate) => candidate.path === comment.path);
     const content =
       file?.diffHash === comment.diffHash ? (diffByPath.get(comment.path) ?? null) : null;
@@ -151,6 +165,7 @@ export async function formatExplicitReviewReport(
     comments,
     fileComments: (workspace.fileComments ?? []).map((comment) => ({
       body: comment.body,
+      ...(comment.outdated ? { outdated: true } : {}),
       path: comment.path,
       ...(comment.createdBy ? { createdBy: comment.createdBy } : {}),
       ...(comment.lastEditedBy ? { lastEditedBy: comment.lastEditedBy } : {})

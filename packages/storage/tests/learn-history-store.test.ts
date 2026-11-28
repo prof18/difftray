@@ -335,6 +335,44 @@ describe("listLearnHistoryRows", () => {
   });
 });
 
+describe("listLearnHistoryRows outdated state", () => {
+  it("returns outdatedAt for comment and file comment rows and null for notes", () => {
+    const fixture = openFixture();
+    seedFeedback(fixture);
+    const db = new DatabaseSync(fixture.filename);
+    try {
+      db.prepare("update review_comments set outdated_at = ? where body = ?").run(
+        "2026-01-05T00:00:00.000Z",
+        "line body"
+      );
+      db.prepare("update review_file_comments set outdated_at = ? where body = ?").run(
+        "2026-01-06T00:00:00.000Z",
+        "file body"
+      );
+    } finally {
+      db.close();
+    }
+
+    const { newRows, earlierRows } = fixture.storage.listLearnHistoryRows({
+      after: "2026-01-01T00:00:00.000Z",
+      earlierFrom: "2025-01-01T00:00:00.000Z",
+      earlierLimit: 10,
+      projects: both,
+      upTo: "2026-02-01T00:00:00.000Z"
+    });
+
+    expect(newRows.find((row) => row.kind === "line")?.outdatedAt).toBe(
+      "2026-01-05T00:00:00.000Z"
+    );
+    expect(newRows.find((row) => row.kind === "file")?.outdatedAt).toBe(
+      "2026-01-06T00:00:00.000Z"
+    );
+    expect(newRows.find((row) => row.kind === "note")?.outdatedAt).toBeNull();
+    expect(earlierRows.map((row) => row.outdatedAt)).toEqual(earlierRows.map(() => null));
+    expect(earlierRows.length).toBeGreaterThan(0);
+  });
+});
+
 describe("listLearnReviewTargets", () => {
   it("lists the review targets of one project, oldest first", () => {
     const fixture = openFixture();

@@ -368,6 +368,8 @@ export type AgentFeedbackView = {
   readonly lineStart?: number;
   readonly lineEnd?: number;
   readonly inactiveReason?: string;
+  /** The stored excerpt of this comment no longer matches the code. */
+  readonly outdated?: true;
   readonly actor?: {
     readonly kind: "human" | "agent";
     readonly name: string;
@@ -1061,6 +1063,7 @@ function feedbackView(value: unknown): void {
       "lineStart",
       "lineEnd",
       "inactiveReason",
+      "outdated",
       "actor",
       "createdBy",
       "lastEditedBy",
@@ -1092,6 +1095,7 @@ function feedbackView(value: unknown): void {
       [
         "previousPath",
         "inactiveReason",
+        "outdated",
         "actor",
         "createdBy",
         "lastEditedBy",
@@ -1117,6 +1121,7 @@ function feedbackView(value: unknown): void {
       [
         "previousPath",
         "inactiveReason",
+        "outdated",
         "actor",
         "createdBy",
         "lastEditedBy",
@@ -1138,6 +1143,7 @@ function feedbackView(value: unknown): void {
     integer(x.lineEnd, x.lineStart as number, Number.MAX_SAFE_INTEGER);
   }
   optional(x.inactiveReason, nonempty);
+  if (x.outdated !== undefined && x.outdated !== true) fail("Invalid outdated flag");
   optional(x.createdBy, feedbackActor);
   optional(x.lastEditedBy, feedbackActor);
   optional(x.reviewTargetId, nonempty);

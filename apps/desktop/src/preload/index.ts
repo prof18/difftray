@@ -462,6 +462,14 @@ export type ReviewCommentView = {
   readonly id: string;
   readonly lineEnd: number;
   readonly lineStart: number;
+  /** Desktop only; the companion server removes outdated comments. */
+  readonly outdated?: {
+    readonly excerpt: readonly {
+      readonly kind: "commented" | "context";
+      readonly lineNumber: number;
+      readonly text: string;
+    }[];
+  };
   readonly path: string;
   readonly previousPath?: string;
   readonly side: ReviewCommentSide;
@@ -516,6 +524,8 @@ export type ReviewFileCommentView = {
   readonly createdAt: string;
   readonly diffHash: string;
   readonly id: string;
+  /** Desktop only; the companion server removes outdated comments. */
+  readonly outdated?: { readonly patch: readonly string[] };
   readonly path: string;
   readonly previousPath?: string;
   readonly updatedAt: string;

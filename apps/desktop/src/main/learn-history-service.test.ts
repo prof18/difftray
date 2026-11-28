@@ -462,6 +462,39 @@ describe("LearnHistoryService status", () => {
     });
   });
 
+  it("reports outdated comments on the current target and hash as diff_changed", async () => {
+    const root = initRepo();
+    const { sql, storage } = openFixture();
+    const project = register(storage, root);
+    write(root, "src/a.ts", numbered("changed"));
+    const current = await currentTarget(storage, project);
+    const outdatedLine = await addLine(storage, project, {
+      body: "outdated line",
+      target: current
+    });
+    await addLine(storage, project, { body: "anchored line", target: current });
+    const outdatedFile = await addFileComment(storage, project, {
+      body: "outdated file",
+      target: current
+    });
+    sql(
+      "update review_comments set outdated_at = ? where id = ?",
+      "2026-11-28T10:00:00.000Z",
+      outdatedLine
+    );
+    sql(
+      "update review_file_comments set outdated_at = ? where id = ?",
+      "2026-11-28T10:00:00.000Z",
+      outdatedFile
+    );
+
+    const result = await collector(storage).collect({ repoPath: root });
+
+    expect(item(result, "outdated line").status).toBe("diff_changed");
+    expect(item(result, "outdated file").status).toBe("diff_changed");
+    expect(item(result, "anchored line").status).toBe("active");
+  });
+
   it("reports comments of a project whose base branch was deleted as target_changed", async () => {
     const root = initRepo();
     git(root, "branch", "base");

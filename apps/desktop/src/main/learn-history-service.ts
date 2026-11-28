@@ -721,6 +721,8 @@ function rowStatus(row: LearnHistoryRow, state: ProjectState | undefined): Learn
     return row.dismissedAt !== null ? "dismissed" : "active";
   }
   if (row.reviewTargetId !== state.targetId) return "target_changed";
+  // An outdated comment keeps its hash, but its code changed.
+  if (row.outdatedAt !== null) return "diff_changed";
   const currentHash = row.path !== null ? state.summaryHashes?.get(row.path) : undefined;
   return currentHash === undefined || currentHash !== row.diffHash
     ? "diff_changed"

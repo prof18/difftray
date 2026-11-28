@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 import { createDiffHash, createReviewNoteScopeId } from "@difftray/core";
-import { StaleAgentFeedbackError, type DifftrayStorage } from "@difftray/storage";
+import {
+  StaleAgentFeedbackError,
+  type DifftrayStorage,
+  type StoredAgentFeedbackView
+} from "@difftray/storage";
 import {
   AgentProtocolError,
   MAX_RESPONSE_BYTES,
@@ -243,6 +247,7 @@ export function createAgentReviewService(
         return Promise.resolve(
           bounded({
             ...page,
+            items: page.items.map(feedbackItemForAgent),
             nextCursor:
               offset < page.total
                 ? encode({ ...cursor, offset, version: page.feedbackVersion })
@@ -257,4 +262,13 @@ export function createAgentReviewService(
     });
   }
   return { contexts, inspect, files, file, feedback };
+}
+
+/** The item as the CLI receives it: without the storage-only stored excerpt. */
+export function feedbackItemForAgent(
+  item: StoredAgentFeedbackView
+): Omit<StoredAgentFeedbackView, "outdatedExcerptJson"> {
+  const copy = { ...item };
+  delete copy.outdatedExcerptJson;
+  return copy;
 }

@@ -17,11 +17,11 @@ import {
   reviewFileCommentView,
   reviewFileView,
   reviewNoteView,
-  type FileReviewStateWithSummary,
-  type ReviewCommentView,
-  type ReviewFileCommentView
+  type FileReviewStateWithSummary
 } from "./view-models.js";
 import type {
+  DesktopReviewCommentView,
+  DesktopReviewFileCommentView,
   DesktopReviewWorkspaceView,
   FollowedCommitView
 } from "../shared/desktop-review-views.js";
@@ -93,7 +93,7 @@ export function activeReviewCommentViews(
   reviewTargetId: string,
   files: readonly FileReviewStateWithSummary[],
   comments: readonly ReviewCommentRecord[]
-): readonly ReviewCommentView[] {
+): readonly DesktopReviewCommentView[] {
   const activeDiffHashByPath = new Map(
     files.map((file) => [file.state.path, file.state.diffHash])
   );
@@ -111,7 +111,7 @@ export function activeReviewFileCommentViews(
   reviewTargetId: string,
   files: readonly FileReviewStateWithSummary[],
   fileComments: readonly ReviewFileCommentRecord[]
-): readonly ReviewFileCommentView[] {
+): readonly DesktopReviewFileCommentView[] {
   const activeDiffHashByPath = new Map(
     files.map((file) => [file.state.path, file.state.diffHash])
   );

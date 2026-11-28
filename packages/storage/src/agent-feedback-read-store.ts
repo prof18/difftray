@@ -35,6 +35,10 @@ export type StoredAgentFeedbackView = {
   readonly createdBy?: FeedbackActor;
   readonly lastEditedBy: FeedbackActor;
   readonly inactiveReason?: "target_changed" | "diff_changed" | "dismissed";
+  /** Set on a comment or file comment whose stored excerpt no longer matches. */
+  readonly outdated?: true;
+  /** The stored excerpt of an outdated item, for the prompt; never sent to the CLI. */
+  readonly outdatedExcerptJson?: string;
 };
 export type AgentFeedbackPage = {
   readonly items: StoredAgentFeedbackView[];
@@ -67,22 +71,27 @@ type Row = {
   created_by_json: string | null;
   last_edited_by_json: string | null;
   reason: StoredAgentFeedbackView["inactiveReason"] | null;
+  outdated_at: string | null;
+  outdated_excerpt_json: string | null;
 };
 const query = `with files as (
   select json_extract(value, '$.path') as path, json_extract(value, '$.diffHash') as diff_hash from json_each(?)
 ), feedback as (
  select c.id, 'line' as kind, c.body, c.path, c.previous_path, c.diff_hash, c.review_target_id,
  c.side, c.line_start, c.line_end, c.created_at, c.updated_at, c.created_by_json, c.last_edited_by_json,
- case when c.review_target_id != ? then 'target_changed' when f.path is null or c.diff_hash != f.diff_hash then 'diff_changed' else null end as reason
+ case when c.review_target_id != ? then 'target_changed' when f.path is null or c.diff_hash != f.diff_hash then 'diff_changed' else null end as reason,
+ c.outdated_at, case when c.outdated_at is not null then c.excerpt_json end as outdated_excerpt_json
  from review_comments c left join files f on f.path = c.path where c.project_id = ?
  union all
  select c.id, 'file', c.body, c.path, c.previous_path, c.diff_hash, c.review_target_id,
  null, null, null, c.created_at, c.updated_at, c.created_by_json, c.last_edited_by_json,
- case when c.review_target_id != ? then 'target_changed' when f.path is null or c.diff_hash != f.diff_hash then 'diff_changed' else null end
+ case when c.review_target_id != ? then 'target_changed' when f.path is null or c.diff_hash != f.diff_hash then 'diff_changed' else null end,
+ c.outdated_at, case when c.outdated_at is not null then c.excerpt_json end
  from review_file_comments c left join files f on f.path = c.path where c.project_id = ?
  union all
  select n.scope_id, 'overall', n.body, null, null, null, null, null, null, null, n.created_at, n.updated_at, null, n.last_edited_by_json,
- case when n.scope_id != ? then 'target_changed' when n.dismissed_at is not null then 'dismissed' else null end
+ case when n.scope_id != ? then 'target_changed' when n.dismissed_at is not null then 'dismissed' else null end,
+ null, null
  from review_notes n where n.project_id = ?
 )`;
 
@@ -163,7 +172,11 @@ export function listAgentFeedbackPage(
       ...(r.review_target_id !== null ? { reviewTargetId: r.review_target_id } : {}),
       ...(r.side !== null ? { side: r.side } : {}),
       ...(r.line_start !== null ? { lineStart: r.line_start } : {}),
-      ...(r.line_end !== null ? { lineEnd: r.line_end } : {})
+      ...(r.line_end !== null ? { lineEnd: r.line_end } : {}),
+      ...(r.outdated_at !== null ? { outdated: true as const } : {}),
+      ...(r.outdated_excerpt_json !== null
+        ? { outdatedExcerptJson: r.outdated_excerpt_json }
+        : {})
     }));
     db.exec("release savepoint agent_feedback_read");
     return {

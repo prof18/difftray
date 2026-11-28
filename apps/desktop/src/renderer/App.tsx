@@ -31,6 +31,7 @@ import {
 import { DiffSurface } from "./diff-surface.js";
 import { DiffLoadingState, DiffToolbar } from "./diff-toolbar.js";
 import { FileCommentStack } from "./file-comments.js";
+import { OutdatedComments } from "./outdated-comments.js";
 import {
   CollapsedRail,
   FileFilterEmpty,
@@ -1097,6 +1098,23 @@ export function App(): React.JSX.Element {
           )
         : [],
     [selectedFile, workspace]
+  );
+  // Outdated comments show in their own group, never at their old lines.
+  const anchoredSelectedComments = useMemo(
+    () => selectedComments.filter((comment) => !comment.outdated),
+    [selectedComments]
+  );
+  const outdatedSelectedComments = useMemo(
+    () => selectedComments.filter((comment) => comment.outdated),
+    [selectedComments]
+  );
+  const anchoredSelectedFileComments = useMemo(
+    () => selectedFileComments.filter((comment) => !comment.outdated),
+    [selectedFileComments]
+  );
+  const outdatedSelectedFileComments = useMemo(
+    () => selectedFileComments.filter((comment) => comment.outdated),
+    [selectedFileComments]
   );
   const commentCountByPath = useMemo(
     () => commentCountsByPath(workspace?.comments ?? [], workspace?.fileComments ?? []),
@@ -4490,8 +4508,20 @@ export function App(): React.JSX.Element {
                     refName={diffTargetLabel(workspace.reviewTarget)}
                     reportCommentCount={reportItemCount(workspace)}
                   />
+                  <OutdatedComments
+                    comments={outdatedSelectedComments}
+                    fileComments={outdatedSelectedFileComments}
+                    key={`outdated:${selectedFile.path}:${selectedFile.diffHash}`}
+                    onDelete={(kind, commentId) => {
+                      if (kind === "file_comment") {
+                        void deleteFileComment(commentId);
+                      } else {
+                        void deleteComment(commentId);
+                      }
+                    }}
+                  />
                   <FileCommentStack
-                    comments={selectedFileComments}
+                    comments={anchoredSelectedFileComments}
                     draft={
                       fileCommentDraft?.path === selectedFile.path &&
                       fileCommentDraft.diffHash === selectedFile.diffHash
@@ -4524,7 +4554,7 @@ export function App(): React.JSX.Element {
                           ? commentDraft
                           : undefined
                       }
-                      comments={selectedComments}
+                      comments={anchoredSelectedComments}
                       diffHash={selectedFile.diffHash}
                       diffMode={diffMode}
                       diffSideFocus={selectedDiffSideFocus}

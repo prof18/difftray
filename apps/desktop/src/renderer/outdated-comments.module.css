@@ -1,0 +1,77 @@
+.iconButton {
+  composes: iconButton from "./styles/buttons.module.css";
+}
+
+.group {
+  display: grid;
+  max-height: 40vh;
+  flex: 0 0 auto;
+  justify-items: start;
+  gap: 8px;
+  overflow-y: auto;
+  padding: 8px 12px 4px;
+}
+
+.toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 6px;
+}
+
+.toggle:hover {
+  border-color: var(--border);
+  background: var(--hover);
+  color: var(--text-2);
+}
+
+.toggle:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+/* The file comment card, without the accent: the code moved on since. */
+.card {
+  composes: card from "./file-comments.module.css";
+  width: min(760px, calc(100vw - 96px));
+  border-color: var(--border);
+  background: var(--panel);
+}
+
+.header {
+  composes: header from "./file-comments.module.css";
+}
+
+.iconActions {
+  composes: iconActions from "./file-comments.module.css";
+}
+
+.body {
+  composes: body from "./file-comments.module.css";
+}
+
+.attribution {
+  composes: attribution from "./file-comments.module.css";
+}
+
+.excerpt {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg);
+  color: var(--text-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.5;
+  margin: 0;
+  padding: 8px 10px;
+  white-space: pre;
+}

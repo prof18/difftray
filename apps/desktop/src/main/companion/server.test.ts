@@ -1955,6 +1955,94 @@ describe("companion file comments and review notes", () => {
     }
   });
 
+  it("never sends outdated comments or the outdated key, whatever the capabilities", async () => {
+    const outdatedLineComment = {
+      ...lineComment,
+      id: "comment-outdated",
+      outdated: {
+        excerpt: [{ kind: "commented" as const, lineNumber: 1, text: "old" }]
+      }
+    };
+    const outdatedFileComment = {
+      ...fileComment,
+      id: "file-comment-outdated",
+      outdated: { patch: ["@@ -1 +1 @@"] }
+    };
+    const workspaceWithOutdated = (projectId: string) => ({
+      ...workspaceWithFeedback(projectId),
+      comments: [lineComment, outdatedLineComment],
+      fileComments: [fileComment, outdatedFileComment],
+      followedCommit: { fromShortSha: "aaaaaaaaaaaa", toShortSha: "bbbbbbbbbbbb" }
+    });
+    const { baseUrl } = await startServer({
+      loadWorkspaceView: async (projectId) => workspaceWithOutdated(projectId),
+      updateComment: async () => outdatedLineComment,
+      updateDiffTarget: async (projectId) => workspaceWithOutdated(projectId),
+      updateFileComment: async () => outdatedFileComment
+    });
+    const capabilities = [
+      COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES,
+      COMPANION_CAPABILITY_PROJECT_COMMIT_SUBJECT,
+      COMPANION_CAPABILITY_PROJECT_IDENTITY,
+      COMPANION_CAPABILITY_PROJECT_SUMMARY_STATE,
+      COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE,
+      COMPANION_CAPABILITY_WORKTREE_LABELS
+    ];
+    const request = (input: {
+      readonly body?: unknown;
+      readonly logicalMethod: string;
+      readonly path: string;
+    }) => encryptedRequest({ baseUrl, capabilities, ...input });
+
+    for (const workspaceRequest of [
+      { logicalMethod: "GET", path: "/companion/v1/projects/project-1/workspace" },
+      {
+        body: { mode: "working_tree" },
+        logicalMethod: "POST",
+        path: "/companion/v1/projects/project-1/diff-target"
+      }
+    ]) {
+      const response = await request(workspaceRequest);
+      const workspace = (
+        response.plain.body as {
+          workspace: { comments: unknown[]; fileComments: unknown[] };
+        }
+      ).workspace;
+
+      expect(workspace.comments).toEqual([lineComment]);
+      expect(workspace.fileComments).toEqual([fileComment]);
+      expect(JSON.stringify(response.plain.body)).not.toContain('"outdated"');
+    }
+
+    const comments = await request({
+      logicalMethod: "GET",
+      path: "/companion/v1/projects/project-1/comments"
+    });
+    expect(comments.plain.body).toEqual({ comments: [lineComment] });
+
+    const updatedComment = await request({
+      body: { body: "Updated." },
+      logicalMethod: "PATCH",
+      path: "/companion/v1/comments/comment-outdated"
+    });
+    expect(updatedComment.plain.body).toEqual({
+      comment: { ...lineComment, id: "comment-outdated" }
+    });
+
+    const updatedFileComment = await request({
+      body: { body: "Updated." },
+      logicalMethod: "PATCH",
+      path: "/companion/v1/file-comments/file-comment-outdated"
+    });
+    expect(updatedFileComment.plain.body).toEqual({
+      fileComment: { ...fileComment, id: "file-comment-outdated" }
+    });
+
+    for (const response of [comments, updatedComment, updatedFileComment]) {
+      expect(JSON.stringify(response.plain.body)).not.toContain('"outdated"');
+    }
+  });
+
   it("keeps the comments route line-only", async () => {
     const { baseUrl } = await startServer({
       loadWorkspaceView: async (projectId) => workspaceWithFeedback(projectId)
