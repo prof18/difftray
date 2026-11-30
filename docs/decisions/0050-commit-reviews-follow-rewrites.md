@@ -147,4 +147,6 @@ Negative:
 - The first load after a rewrite on a fresh launch reads the old commit's file
   summaries once, about 3 s more for 200 files; within one app run it costs about
   0.3 s. The first load after an anchor tip moves with many old reviews that never
-  pair costs about 0.5 s more. Both were measured and accepted.
+  pair costs about 0.5 s more. Both were measured and accepted. Most of the cold
+  cost is one `git show` and SHA-256 identity read per file; reading them with one
+  `git cat-file --batch` is a possible follow-up, not part of this decision.

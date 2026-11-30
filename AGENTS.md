@@ -126,6 +126,9 @@ the Dev flavour.
 
 ## Before Handoff
 
+In a fresh clone or Git worktree, run `pnpm build` once before `./ci.sh`: the
+desktop tests resolve the workspace packages from their `dist/` output.
+
 Run `./ci.sh` before committing and before handoff. It is the full local CI gate:
 
 - formatting
