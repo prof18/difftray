@@ -5,6 +5,7 @@ export const DIFF_SURFACE_BRIDGE_VERSION = 1;
 export type DiffSurfaceMode = "split" | "unified";
 export type DiffSurfaceSide = "additions" | "deletions";
 export type DiffSurfaceWrapLines = boolean;
+export type DiffSurfaceViewMode = "diff" | "rendered";
 export type DiffSurfaceIgnoreWhitespace = boolean;
 
 export type DiffSurfaceThemeTokens = {
@@ -67,6 +68,10 @@ export type DiffSurfaceHostMessage =
   | {
       readonly kind: "set_wrap_lines";
       readonly wrapLines: DiffSurfaceWrapLines;
+    }
+  | {
+      readonly kind: "set_view_mode";
+      readonly viewMode: DiffSurfaceViewMode;
     }
   | {
       readonly ignoreWhitespace: DiffSurfaceIgnoreWhitespace;
@@ -150,6 +155,8 @@ export function parseHostMessage(input: unknown): DiffSurfaceHostMessage | null 
       return parseSetDiffModeMessage(input);
     case "set_wrap_lines":
       return parseSetWrapLinesMessage(input);
+    case "set_view_mode":
+      return parseSetViewModeMessage(input);
     case "set_ignore_whitespace":
       return parseSetIgnoreWhitespaceMessage(input);
     case "set_draft":
@@ -282,6 +289,22 @@ function parseSetWrapLinesMessage(
   return {
     kind: "set_wrap_lines",
     wrapLines: input.wrapLines
+  };
+}
+
+function parseSetViewModeMessage(
+  input: Record<string, unknown>
+): DiffSurfaceHostMessage | null {
+  if (
+    !hasOnlyKeys(input, ["kind", "viewMode"]) ||
+    (input.viewMode !== "diff" && input.viewMode !== "rendered")
+  ) {
+    return null;
+  }
+
+  return {
+    kind: "set_view_mode",
+    viewMode: input.viewMode
   };
 }
 

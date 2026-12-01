@@ -101,8 +101,105 @@ export function createDiffSurfaceHarnessActions(): readonly DiffSurfaceHarnessAc
         draft: { lineEnd: 4, lineStart: 4, side: "additions" },
         kind: "set_draft"
       }
+    },
+    {
+      detail: "Load a changed Markdown plan with hostile raw HTML and an image.",
+      label: "Show Markdown file",
+      message: createMarkdownFixtureShowFileMessage()
+    },
+    {
+      detail: "Load an added HTML plan with scripts and remote resources.",
+      label: "Show HTML file",
+      message: createHtmlFixtureShowFileMessage()
+    },
+    {
+      detail: "Show Markdown and HTML files rendered.",
+      label: "Rendered view",
+      message: { kind: "set_view_mode", viewMode: "rendered" }
+    },
+    {
+      detail: "Show every file as a diff again.",
+      label: "Diff view",
+      message: { kind: "set_view_mode", viewMode: "diff" }
     }
   ];
+}
+
+export function createMarkdownFixtureShowFileMessage(): DiffSurfaceShowFileMessage {
+  const newLines = [
+    "# Harness plan",
+    "",
+    "Intro paragraph, now changed.",
+    "",
+    "- first item",
+    "- second item",
+    "",
+    "<script>window.__difftrayHarnessXss = true</script>",
+    "",
+    "![diagram](https://hostile.invalid/harness.png) and [link](https://example.com/docs)"
+  ];
+  const oldLines = [...newLines.slice(0, 6)];
+  oldLines[2] = "Intro paragraph.";
+
+  return {
+    comments: [],
+    diffHash: "harness-markdown",
+    kind: "show_file",
+    newText: `${newLines.join("\n")}\n`,
+    oldText: `${oldLines.join("\n")}\n`,
+    patch: [
+      "diff --git a/docs/harness-plan.md b/docs/harness-plan.md",
+      "--- a/docs/harness-plan.md",
+      "+++ b/docs/harness-plan.md",
+      "@@ -1,6 +1,10 @@",
+      " # Harness plan",
+      " ",
+      "-Intro paragraph.",
+      "+Intro paragraph, now changed.",
+      " ",
+      " - first item",
+      " - second item",
+      ...newLines.slice(6).map((line) => `+${line}`)
+    ].join("\n"),
+    path: "docs/harness-plan.md",
+    status: "modified"
+  };
+}
+
+export function createHtmlFixtureShowFileMessage(): DiffSurfaceShowFileMessage {
+  const lines = [
+    "<!doctype html>",
+    "<html>",
+    "<head>",
+    "<style>#styled { color: rgb(1, 2, 3); }</style>",
+    '<link rel="stylesheet" href="https://hostile.invalid/harness.css">',
+    '<script>document.documentElement.textContent = "SCRIPT RAN";</script>',
+    "</head>",
+    "<body>",
+    '<h1 id="styled">Harness HTML plan</h1>',
+    '<img src="https://hostile.invalid/harness.png" onerror="document.body.textContent = \'SCRIPT RAN\'">',
+    '<img src="/hostile-relative.png">',
+    '<a id="harness-link" href="https://hostile.invalid/nav">link</a>',
+    '<script>document.body.textContent = "SCRIPT RAN";</script>',
+    "</body>",
+    "</html>"
+  ];
+
+  return {
+    comments: [],
+    diffHash: "harness-html",
+    kind: "show_file",
+    newText: `${lines.join("\n")}\n`,
+    patch: [
+      "diff --git a/plan/harness-plan.html b/plan/harness-plan.html",
+      "--- a/plan/harness-plan.html",
+      "+++ b/plan/harness-plan.html",
+      "@@ -0,0 +1,15 @@",
+      ...lines.map((line) => `+${line}`)
+    ].join("\n"),
+    path: "plan/harness-plan.html",
+    status: "added"
+  };
 }
 
 export function createLargeFixtureShowFileMessage(): DiffSurfaceShowFileMessage {

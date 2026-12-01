@@ -47,6 +47,22 @@ describe("diff surface host messages", () => {
     });
   });
 
+  it("accepts view mode updates", () => {
+    expect(parseHostMessage({ kind: "set_view_mode", viewMode: "rendered" })).toEqual({
+      kind: "set_view_mode",
+      viewMode: "rendered"
+    });
+    expect(parseHostMessage({ kind: "set_view_mode", viewMode: "diff" })).toEqual({
+      kind: "set_view_mode",
+      viewMode: "diff"
+    });
+    expect(parseHostMessage({ kind: "set_view_mode", viewMode: "raw" })).toBeNull();
+    expect(parseHostMessage({ kind: "set_view_mode" })).toBeNull();
+    expect(
+      parseHostMessage({ extra: true, kind: "set_view_mode", viewMode: "diff" })
+    ).toBeNull();
+  });
+
   it("accepts ignore whitespace updates", () => {
     expect(
       parseHostMessage({ ignoreWhitespace: true, kind: "set_ignore_whitespace" })

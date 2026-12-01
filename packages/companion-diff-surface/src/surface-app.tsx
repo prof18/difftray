@@ -219,6 +219,7 @@ export function DiffSurfaceApp({
         className="diff-surface"
         data-bridge-version={DIFF_SURFACE_BRIDGE_VERSION}
         data-diff-mode={state.diffMode}
+        data-view-mode="diff"
         data-ignore-whitespace={String(state.ignoreWhitespace)}
         data-wrap-lines={String(state.wrapLines)}
         ref={setSurfaceRef}

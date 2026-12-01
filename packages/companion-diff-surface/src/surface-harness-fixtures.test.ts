@@ -1,3 +1,4 @@
+import { patchLineRanges } from "@difftray/rendered-view";
 import { describe, expect, it } from "vitest";
 
 import { parseHostMessage, type DiffSurfaceHostMessage } from "./surface-bridge.js";
@@ -7,6 +8,66 @@ import {
   createRangeFixtureShowFileMessage,
   harnessXssFixtureText
 } from "./surface-harness-fixtures.js";
+
+function actionMessage(label: string): DiffSurfaceHostMessage {
+  const action = createDiffSurfaceHarnessActions().find(
+    (candidate) => candidate.label === label
+  );
+  if (action === undefined) throw new Error(`Missing harness action ${label}`);
+  return action.message;
+}
+
+describe("rendered view harness fixtures", () => {
+  it("adds the four rendered view actions", () => {
+    const labels = createDiffSurfaceHarnessActions().map((action) => action.label);
+    for (const label of [
+      "Show Markdown file",
+      "Show HTML file",
+      "Rendered view",
+      "Diff view"
+    ]) {
+      expect(labels).toContain(label);
+    }
+  });
+
+  it("shows a modified Markdown file", () => {
+    const message = actionMessage("Show Markdown file");
+    if (message.kind !== "show_file") throw new Error("Expected show_file");
+    expect(message.path).toBe("docs/harness-plan.md");
+    expect(message.status).toBe("modified");
+    expect(message.newText?.split("\n")).toHaveLength(11);
+    expect(message.newText?.endsWith("\n")).toBe(true);
+    expect(message.oldText?.split("\n")).toHaveLength(7);
+    expect(patchLineRanges(message.patch)).toEqual({
+      added: [
+        { end: 3, start: 3 },
+        { end: 10, start: 7 }
+      ],
+      removed: [{ end: 3, newAnchor: 3, start: 3 }]
+    });
+  });
+
+  it("shows an added hostile HTML file", () => {
+    const message = actionMessage("Show HTML file");
+    if (message.kind !== "show_file") throw new Error("Expected show_file");
+    expect(message.path).toBe("plan/harness-plan.html");
+    expect(message.status).toBe("added");
+    expect(message.oldText).toBeUndefined();
+    expect(message.newText).toContain("hostile.invalid");
+    expect(message.newText).toContain("SCRIPT RAN");
+  });
+
+  it("switches the view mode", () => {
+    expect(actionMessage("Rendered view")).toEqual({
+      kind: "set_view_mode",
+      viewMode: "rendered"
+    });
+    expect(actionMessage("Diff view")).toEqual({
+      kind: "set_view_mode",
+      viewMode: "diff"
+    });
+  });
+});
 
 describe("diff surface browser harness fixtures", () => {
   it("covers every host message kind with strict parser-compatible actions", () => {
@@ -20,6 +81,10 @@ describe("diff surface browser harness fixtures", () => {
       "set_draft",
       "set_ignore_whitespace",
       "set_ignore_whitespace",
+      "set_view_mode",
+      "set_view_mode",
+      "show_file",
+      "show_file",
       "show_file",
       "show_file",
       "show_file"

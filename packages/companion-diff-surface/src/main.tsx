@@ -7,6 +7,7 @@ import "@fontsource/jetbrains-mono/500.css";
 import "@fontsource/jetbrains-mono/600.css";
 import { createRoot } from "react-dom/client";
 import { flushSync } from "react-dom";
+import { resolveRenderedView } from "@difftray/rendered-view";
 
 import { DiffSurfaceApp, type DiffSurfaceAppState } from "./surface-app.js";
 import {
@@ -24,7 +25,9 @@ import { createRenderedMessage, serializeSurfaceMessage } from "./surface-outbou
 import { waitForDiffSurfacePaint } from "./surface-render-signal.js";
 import { diffSurfaceThemeTokens } from "./surface-theme.js";
 import { SurfacePreview } from "./surface-preview.js";
-import type { DiffSurfacePreview } from "./surface-bridge.js";
+import { RenderedSurface } from "./surface-rendered.js";
+import type { DiffSurfacePreview, DiffSurfaceViewMode } from "./surface-bridge.js";
+import "@difftray/rendered-view/rendered-view.css";
 import "./styles.css";
 
 const rootElement = document.getElementById("root");
@@ -55,15 +58,19 @@ const isBrowserHarness = window.ReactNativeWebView === undefined;
 let hasRendered = false;
 let renderGeneration = 0;
 let preview: DiffSurfacePreview | null = null;
+let viewMode: DiffSurfaceViewMode = "diff";
 let outboundMessages: readonly DiffSurfaceMessage[] = [];
 
 function render(): void {
+  const source = viewMode === "rendered" ? resolveRenderedView(state) : null;
   const surface = preview ? (
     <SurfacePreview
       key={`${preview.path}:${String(preview.lineStart)}:${preview.text}`}
       preview={preview}
       theme={state.theme}
     />
+  ) : source ? (
+    <RenderedSurface source={source} state={state} />
   ) : (
     <DiffSurfaceApp onSurfaceMessage={postMessage} state={state} />
   );
@@ -153,6 +160,9 @@ window.__difftrayReceive = (rawMessage) => {
       break;
     case "set_wrap_lines":
       state = { ...state, wrapLines: message.wrapLines };
+      break;
+    case "set_view_mode":
+      viewMode = message.viewMode;
       break;
     case "set_ignore_whitespace":
       state = { ...state, ignoreWhitespace: message.ignoreWhitespace };

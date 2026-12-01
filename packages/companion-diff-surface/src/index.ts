@@ -9,6 +9,7 @@ export {
   type DiffSurfaceMode,
   type DiffSurfaceSide,
   type DiffSurfaceThemeTokens,
+  type DiffSurfaceViewMode,
   type DiffSurfaceWrapLines,
   type ThemeTokens
 } from "./surface-bridge.js";

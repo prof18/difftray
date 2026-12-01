@@ -500,6 +500,7 @@ body {
   font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   grid-template-rows: auto auto auto minmax(0, 1fr);
   min-height: 0;
+  overflow-y: auto;
   padding: 16px;
 }
 
@@ -667,4 +668,29 @@ body {
   overflow-wrap: anywhere;
   white-space: normal;
   color: var(--diff-surface-muted);
+}
+
+.diff-surface--rendered {
+  --rendered-view-fg: var(--diff-surface-fg);
+  --rendered-view-muted: var(--diff-surface-muted);
+  --rendered-view-accent: var(--diff-surface-accent);
+  --rendered-view-border: color-mix(in srgb, var(--diff-surface-muted), transparent 70%);
+  --rendered-view-code-bg: color-mix(in srgb, var(--diff-surface-muted), transparent 88%);
+  --rendered-view-added: var(--diff-add-fg);
+  --rendered-view-removed: var(--diff-del-fg);
+  --rendered-view-font: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
+  --rendered-view-mono: "JetBrains Mono", ui-monospace, monospace;
+}
+
+.diff-surface--rendered[data-rendered-kind="html"] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding: 0;
+}
+
+.diff-surface--rendered .rendered-view__frame {
+  flex: 1;
+  height: auto;
+  min-height: 0;
 }

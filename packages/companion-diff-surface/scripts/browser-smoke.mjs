@@ -35,11 +35,23 @@ try {
     viewport: { height: 844, width: 710 }
   });
   const browserErrors = [];
+  const requestedUrls = [];
+  // The sealed frame logs refusals while it shows the hostile HTML fixture.
+  let expectFrameRefusals = false;
 
+  page.on("request", (request) => requestedUrls.push(request.url()));
   page.on("console", (message) => {
-    if (message.type() === "error") {
-      browserErrors.push(message.text());
+    if (message.type() !== "error") return;
+    const text = message.text();
+    if (
+      expectFrameRefusals &&
+      ["about:srcdoc", "hostile.invalid", "hostile-relative"].some((part) =>
+        text.includes(part)
+      )
+    ) {
+      return;
     }
+    browserErrors.push(text);
   });
   page.on("pageerror", (error) => {
     browserErrors.push(error.message);
@@ -255,6 +267,9 @@ try {
     `Large fixture scroll stalled for ${String(Math.round(scrollProbe.maxFrameDeltaMs))}ms`
   );
 
+  await checkRenderedViews(page, requestedUrls, (expected) => {
+    expectFrameRefusals = expected;
+  });
   await checkTouchComments(browser, url);
   await checkBuiltBundle(browser);
 
@@ -448,6 +463,116 @@ async function findFreePort() {
   });
 }
 
+async function checkRenderedViews(page, requestedUrls, setExpectFrameRefusals) {
+  await page.getByRole("button", { name: /^Show Markdown file/ }).click();
+  await waitForSurfaceMessage(
+    page,
+    (message) => message.kind === "rendered" && message.path === "docs/harness-plan.md",
+    "Markdown fixture rendered"
+  );
+  await page.getByRole("button", { name: /^Rendered view/ }).click();
+  await page
+    .locator('.diff-surface[data-view-mode="rendered"][data-rendered-kind="markdown"]')
+    .waitFor({ timeout: 10_000 });
+
+  const markdown = await page.locator(".rendered-view--markdown").evaluate((view) => {
+    const removed = view.querySelectorAll('[data-change="removed"]');
+    const links = view.querySelectorAll(".rendered-view__link");
+    return {
+      added: view.querySelectorAll('[data-change="added"]').length,
+      hostileElements: view.querySelectorAll("script, img, iframe, a[href]").length,
+      linkTitles: Array.from(links, (link) => link.getAttribute("title")),
+      removedCount: removed.length,
+      removedNextLineStart:
+        removed[0]?.nextElementSibling?.getAttribute("data-line-start"),
+      removedText: removed[0]?.textContent?.trim(),
+      text: view.textContent ?? "",
+      xss: window.__difftrayHarnessXss === true
+    };
+  });
+  assert(
+    markdown.hostileElements === 0,
+    "Rendered Markdown must not create active elements"
+  );
+  assert(
+    markdown.text.includes("<script>window.__difftrayHarnessXss"),
+    "Rendered Markdown must show raw HTML as hostile text visible on screen"
+  );
+  assert(
+    markdown.text.includes("[image: diagram]"),
+    "Images must render as their alt text"
+  );
+  assert(
+    markdown.added === 3,
+    `Expected three added blocks, saw ${String(markdown.added)}`
+  );
+  assert(
+    markdown.removedCount === 1 &&
+      markdown.removedText === "Intro paragraph." &&
+      markdown.removedNextLineStart === "3",
+    `Expected the old intro before new line 3, saw ${JSON.stringify(markdown)}`
+  );
+  assert(
+    markdown.linkTitles.length === 1 &&
+      markdown.linkTitles[0] === "https://example.com/docs",
+    "The safe link must show its URL as a title"
+  );
+  assert(!markdown.xss, "Rendered Markdown must not run script");
+
+  await page.getByRole("button", { name: /^Diff view/ }).click();
+  await page
+    .locator('.diff-surface[data-view-mode="diff"] diffs-container')
+    .first()
+    .waitFor({ timeout: 10_000 });
+
+  setExpectFrameRefusals(true);
+  await page.getByRole("button", { name: /^Show HTML file/ }).click();
+  await waitForSurfaceMessage(
+    page,
+    (message) => message.kind === "rendered" && message.path === "plan/harness-plan.html",
+    "HTML fixture rendered"
+  );
+  await page.getByRole("button", { name: /^Rendered view/ }).click();
+  await page.locator('[data-rendered-kind="html"]').waitFor({ timeout: 10_000 });
+  const frame = page.frameLocator("iframe.rendered-view__frame");
+  await frame.locator("#styled").filter({ hasText: "Harness HTML plan" }).waitFor({
+    timeout: 10_000
+  });
+  const color = await frame
+    .locator("#styled")
+    .evaluate((heading) => getComputedStyle(heading).color);
+  assert(color === "rgb(1, 2, 3)", `Inline styles must apply in the frame, saw ${color}`);
+  // innerText: textContent would include the source of the inert script elements.
+  const bodyText = await frame.locator("body").innerText();
+  assert(!bodyText?.includes("SCRIPT RAN"), "Scripts must not run in the sealed frame");
+  const sandbox = await page
+    .locator("iframe.rendered-view__frame")
+    .getAttribute("sandbox");
+  assert(sandbox === "", `The frame sandbox must be empty, saw ${String(sandbox)}`);
+  await page
+    .getByText("Static preview: scripts and linked files are not loaded.")
+    .waitFor({ timeout: 10_000 });
+
+  await frame
+    .locator("#harness-link")
+    .click({ force: true, timeout: 2000 })
+    .catch(() => undefined);
+  await page.waitForTimeout(300);
+  const afterClick = await frame.locator("#styled").textContent();
+  assert(afterClick === "Harness HTML plan", "A link click must not navigate the frame");
+
+  const hostile = requestedUrls.filter((requestUrl) => requestUrl.includes("hostile"));
+  assert(
+    hostile.length === 0,
+    `Rendered views made hostile requests:\n${hostile.join("\n")}`
+  );
+
+  await page.getByRole("button", { name: /^Show file/ }).click();
+  await page.locator('.diff-surface[data-view-mode="diff"]').waitFor({ timeout: 10_000 });
+  setExpectFrameRefusals(false);
+  await page.getByRole("button", { name: /^Diff view/ }).click();
+}
+
 async function checkBuiltBundle(browser) {
   const page = await browser.newPage({ viewport: { height: 844, width: 710 } });
   const errors = [];
@@ -481,6 +606,18 @@ async function checkBuiltBundle(browser) {
     `Built bundle must carry one hashed policy, saw ${JSON.stringify(policies)}`
   );
   assert(errors.length === 0, `Built bundle reported errors:\n${errors.join("\n")}`);
+
+  await page.getByRole("button", { name: /^Show HTML file/ }).click();
+  await page.getByRole("button", { name: /^Rendered view/ }).click();
+  await page
+    .frameLocator("iframe.rendered-view__frame")
+    .locator("#styled")
+    .filter({ hasText: "Harness HTML plan" })
+    .waitFor({ timeout: 10_000 });
+  assert(
+    !requests.some((request) => request.includes("hostile")),
+    "The built bundle frame must make no hostile request"
+  );
   const foreign = requests.filter(
     (request) => request !== fileUrl && !request.startsWith("data:")
   );
