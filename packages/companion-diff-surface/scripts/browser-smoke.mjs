@@ -256,6 +256,7 @@ try {
   );
 
   await checkTouchComments(browser, url);
+  await checkBuiltBundle(browser);
 
   assert(
     browserErrors.length === 0,
@@ -445,6 +446,66 @@ async function findFreePort() {
       });
     });
   });
+}
+
+async function checkBuiltBundle(browser) {
+  const page = await browser.newPage({ viewport: { height: 844, width: 710 } });
+  const errors = [];
+  const requests = [];
+  page.on("console", (message) => {
+    if (message.type() === "error") errors.push(message.text());
+  });
+  page.on("pageerror", (error) => errors.push(error.message));
+  page.on("request", (request) => requests.push(request.url()));
+  const fileUrl = new URL("../dist/diff-surface.html", import.meta.url).href;
+
+  await page.goto(fileUrl);
+  await page.locator(".diff-harness").waitFor({ timeout: 10_000 });
+  await page.getByRole("button", { name: /^Init/ }).click();
+  await page.getByRole("button", { name: /^Show file/ }).click();
+  await page
+    .locator(".diff-surface diffs-container")
+    .first()
+    .waitFor({ timeout: 10_000 });
+  await page
+    .locator(".diff-surface__path", { hasText: "src/harness-fixture.ts" })
+    .waitFor({ timeout: 10_000 });
+
+  const policies = await page
+    .locator('meta[http-equiv="Content-Security-Policy"]')
+    .evaluateAll((tags) => tags.map((tag) => tag.getAttribute("content") ?? ""));
+  assert(
+    policies.length === 1 &&
+      policies[0].includes("sha256-") &&
+      policies[0].includes("frame-src 'none'"),
+    `Built bundle must carry one hashed policy, saw ${JSON.stringify(policies)}`
+  );
+  assert(errors.length === 0, `Built bundle reported errors:\n${errors.join("\n")}`);
+  const foreign = requests.filter(
+    (request) => request !== fileUrl && !request.startsWith("data:")
+  );
+  assert(foreign.length === 0, `Built bundle made requests:\n${foreign.join("\n")}`);
+  const families = await page.evaluate(async () => {
+    await document.fonts.ready;
+    return Array.from(document.fonts)
+      .filter((face) => face.status === "loaded")
+      .map((face) => face.family);
+  });
+  assert(
+    families.includes("IBM Plex Sans") && families.includes("JetBrains Mono"),
+    `Built bundle must load both fonts, saw ${families.join(", ")}`
+  );
+
+  // Logs a policy error on purpose, so it runs after the error assertion.
+  const injectedRan = await page.evaluate(() => {
+    const script = document.createElement("script");
+    script.textContent = "window.__cspProbe = true";
+    document.head.append(script);
+    return window.__cspProbe === true;
+  });
+  assert(!injectedRan, "The bundle policy must refuse an injected inline script");
+
+  await page.close();
 }
 
 async function checkTouchComments(browser, url) {
