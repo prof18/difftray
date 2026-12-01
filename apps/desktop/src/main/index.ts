@@ -42,6 +42,7 @@ import {
   captureNoteExcerpt
 } from "./feedback-excerpt-capture.js";
 import { KeyedSerialQueue } from "./keyed-serial-queue.js";
+import { captureReviewBaseline, isBaselineEligible } from "./review-baseline.js";
 import {
   invalidatedAfterUnmark,
   reviewMarkLineageFields,
@@ -106,6 +107,9 @@ import {
   loadCommitSubject,
   loadRasterImageSnapshot,
   rasterImageSnapshotWithinSizeLimit,
+  readBlobIdAtRef,
+  readNewSideTextSnapshot,
+  type GitFileDiffSummary,
   type GitLoadedFileDiff
 } from "@difftray/git";
 import {
@@ -3684,7 +3688,7 @@ async function markProjectFileReviewedNow(
       : null;
   const fileLoadMs = elapsedSince(fileLoadStartedAt);
 
-  if (!file) {
+  if (!file || !reviewTarget) {
     const workspace = await loadProjectWorkspace(projectId);
     logMainPerformance("reviews.markFileReviewed", {
       fileLoadMs,
@@ -3714,8 +3718,28 @@ async function markProjectFileReviewedNow(
     };
   }
 
+  const baselineStartedAt = performance.now();
+  const baseline = file.baselineEligible
+    ? await captureReviewBaseline({
+        currentDiffHash: currentReviewFileDiffHash(
+          project,
+          reviewTarget,
+          pathName,
+          file.previousPath
+        ),
+        expectedDiffHash: file.diffHash,
+        git: { readBlobIdAtRef, readNewSideTextSnapshot },
+        path: pathName,
+        ...(file.previousPath ? { previousPath: file.previousPath } : {}),
+        repoPath: project.path,
+        reviewTarget,
+        status: file.status
+      })
+    : undefined;
+  const baselineMs = elapsedSince(baselineStartedAt);
   const result = getStorage().verifyAndMarkReviewed({
     ...file.lineageFields,
+    ...(baseline ? { baseline } : {}),
     currentDiffHash: file.diffHash,
     displayedDiffHash,
     path: pathName,
@@ -3743,6 +3767,7 @@ async function markProjectFileReviewedNow(
   const workspace = await loadProjectWorkspace(projectId);
   const workspaceLoadMs = elapsedSince(workspaceLoadStartedAt);
   logMainPerformance("reviews.markFileReviewed", {
+    baselineMs,
     fileLoadMs,
     fileCount: workspace.files.length,
     path: pathName,
@@ -4659,9 +4684,11 @@ async function loadCurrentReviewFile(
   pathName: string,
   previousPath?: string
 ): Promise<{
+  readonly baselineEligible: boolean;
   readonly diffHash: string;
   readonly lineageFields: ReviewMarkLineageFields;
   readonly previousPath?: string;
+  readonly status: GitFileDiffSummary["status"];
 } | null> {
   const summary = await loadExplicitFileSummary(
     project.path,
@@ -4677,9 +4704,11 @@ async function loadCurrentReviewFile(
   const diff = fileDiffFromGit(summary);
 
   return {
+    baselineEligible: isBaselineEligible(reviewTarget, summary),
     diffHash: createDiffHash(reviewTarget, diff),
     lineageFields: reviewMarkLineageFields(reviewTarget, diff),
-    ...(diff.oldPath ? { previousPath: diff.oldPath } : {})
+    ...(diff.oldPath ? { previousPath: diff.oldPath } : {}),
+    status: summary.status
   };
 }
 

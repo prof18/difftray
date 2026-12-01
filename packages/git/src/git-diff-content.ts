@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createReadStream } from "node:fs";
-import { lstat, readFile, readlink } from "node:fs/promises";
+import { lstat, open, readFile, readlink } from "node:fs/promises";
 import path from "node:path";
 
 import {
@@ -410,12 +410,48 @@ async function readWorktreeTextSnapshot(
       return undefined;
     }
 
-    const bytes = await readFile(absolutePath);
-
-    return textFromSnapshotBytes(bytes);
+    // Read at most one byte past the limit: the file can grow after the size check.
+    return boundedTextFromSnapshotBytes(
+      await readAtMost(absolutePath, maxTextSnapshotBytes + 1)
+    );
   } catch {
     return undefined;
   }
+}
+
+async function readAtMost(absolutePath: string, byteLimit: number): Promise<Buffer> {
+  const handle = await open(absolutePath, "r");
+  try {
+    const buffer = Buffer.alloc(byteLimit);
+    let filled = 0;
+    while (filled < byteLimit) {
+      const { bytesRead } = await handle.read(buffer, filled, byteLimit - filled, null);
+      if (bytesRead === 0) break;
+      filled += bytesRead;
+    }
+    return buffer.subarray(0, filled);
+  } finally {
+    await handle.close();
+  }
+}
+
+// The new-side text of a regular file as the diff snapshots read it: the worktree
+// file when newRef is undefined, else the file at that commit. Undefined for a
+// missing, binary or oversized file. Callers must not pass a symlink path.
+export function readNewSideTextSnapshot(
+  repoPath: string,
+  newRef: string | undefined,
+  relativePath: string
+): Promise<string | undefined> {
+  return newRef
+    ? readCommittedTextSnapshot(repoPath, newRef, relativePath)
+    : readWorktreeTextSnapshot(repoPath, relativePath);
+}
+
+export function boundedTextFromSnapshotBytes(bytes: Buffer): string | undefined {
+  return bytes.byteLength > maxTextSnapshotBytes
+    ? undefined
+    : textFromSnapshotBytes(bytes);
 }
 
 async function loadBinaryFingerprint(

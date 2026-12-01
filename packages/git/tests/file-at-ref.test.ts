@@ -11,9 +11,12 @@ import {
   firstCommitTouchingPathSince,
   listPathCommits,
   readFileAtRef,
+  readBlobIdAtRef,
+  readNewSideTextSnapshot,
   readPatchBetween,
   readRootCommit
 } from "../src/index.js";
+import { boundedTextFromSnapshotBytes } from "../src/git-diff-content.js";
 
 const execFileAsync = promisify(execFile);
 const tempRoots: string[] = [];
@@ -44,6 +47,66 @@ describe("readFileAtRef", () => {
     await expect(readFileAtRef(repo, head, "missing.txt")).resolves.toBeNull();
     await expect(readFileAtRef(repo, unknownSha, "tracked.txt")).resolves.toBeNull();
     await expect(readFileAtRef(repo, "--output=x", "tracked.txt")).resolves.toBeNull();
+  });
+});
+
+describe("readNewSideTextSnapshot", () => {
+  it("reads the worktree text, or the text at a commit", async () => {
+    const repo = await createRepo();
+    await writeFile(path.join(repo, "a.txt"), "committed\n");
+    const head = await commitAll(repo, "add a");
+    await writeFile(path.join(repo, "a.txt"), "uncommitted\n");
+
+    await expect(readNewSideTextSnapshot(repo, undefined, "a.txt")).resolves.toBe(
+      "uncommitted\n"
+    );
+    await expect(readNewSideTextSnapshot(repo, head, "a.txt")).resolves.toBe(
+      "committed\n"
+    );
+  });
+
+  it("returns undefined for a missing, binary or oversized file", async () => {
+    const repo = await createRepo();
+    await writeFile(path.join(repo, "binary.bin"), Buffer.from([0x61, 0x00, 0x62]));
+    await writeFile(path.join(repo, "large.txt"), "x".repeat(2 * 1024 * 1024 + 1));
+
+    await expect(
+      readNewSideTextSnapshot(repo, undefined, "missing.txt")
+    ).resolves.toBeUndefined();
+    await expect(
+      readNewSideTextSnapshot(repo, undefined, "binary.bin")
+    ).resolves.toBeUndefined();
+    await expect(
+      readNewSideTextSnapshot(repo, undefined, "large.txt")
+    ).resolves.toBeUndefined();
+  });
+
+  it("bounds and decodes snapshot bytes", () => {
+    expect(
+      boundedTextFromSnapshotBytes(Buffer.alloc(2 * 1024 * 1024 + 1, 0x61))
+    ).toBeUndefined();
+    expect(boundedTextFromSnapshotBytes(Buffer.from([0x61, 0x00]))).toBeUndefined();
+    expect(boundedTextFromSnapshotBytes(Buffer.from("small\n"))).toBe("small\n");
+  });
+});
+
+describe("readBlobIdAtRef", () => {
+  it("returns the object id of a path at a commit", async () => {
+    const repo = await createRepo();
+    const head = await gitText(repo, "rev-parse", "HEAD");
+
+    await expect(readBlobIdAtRef(repo, head, "tracked.txt")).resolves.toBe(
+      await gitText(repo, "rev-parse", `${head}:tracked.txt`)
+    );
+  });
+
+  it("returns null for a missing path, an unknown SHA or an option-like ref", async () => {
+    const repo = await createRepo();
+    const head = await gitText(repo, "rev-parse", "HEAD");
+
+    await expect(readBlobIdAtRef(repo, head, "missing.txt")).resolves.toBeNull();
+    await expect(readBlobIdAtRef(repo, unknownSha, "tracked.txt")).resolves.toBeNull();
+    await expect(readBlobIdAtRef(repo, "--output=x", "tracked.txt")).resolves.toBeNull();
   });
 });
 

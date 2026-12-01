@@ -31,6 +31,7 @@ import {
 } from "./git-diff-content.js";
 
 export { mapWithConcurrency } from "./concurrency.js";
+export { maxTextSnapshotBytes, readNewSideTextSnapshot } from "./git-diff-content.js";
 
 export {
   commitContainment,
@@ -55,6 +56,7 @@ export {
   commitExists,
   firstCommitTouchingPathSince,
   listPathCommits,
+  readBlobIdAtRef,
   readFileAtRef,
   readPatchBetween,
   readRootCommit,

@@ -17,6 +17,21 @@ export async function readFileAtRef(
   return (await readCommittedTextSnapshot(repoPath, ref, relativePath)) ?? null;
 }
 
+// The Git object id of one path at a commit, or null when the path or ref is missing.
+export async function readBlobIdAtRef(
+  repoPath: string,
+  ref: string,
+  relativePath: string
+): Promise<string | null> {
+  if (!isRefArgument(ref)) return null;
+  return gitOutputOrNull(repoPath, [
+    "rev-parse",
+    "--verify",
+    "--quiet",
+    `${ref}:${relativePath}`
+  ]);
+}
+
 // Every commit on any ref that changed the path, oldest first. Throws when Git fails,
 // including when the output exceeds the Git output buffer.
 export async function listPathCommits(

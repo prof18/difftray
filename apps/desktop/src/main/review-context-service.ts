@@ -3,6 +3,7 @@ import { realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import {
   calculateProgress,
+  createReviewLineageId,
   createReviewTargetId,
   resolveReviewStates,
   type ReviewTarget
@@ -46,6 +47,7 @@ import {
   type FollowedCommit
 } from "./commit-rewrite-carry.js";
 import { reanchorStaleComments } from "./feedback-reanchor.js";
+import { baselineStaleBefore, isBaselineEligible } from "./review-baseline.js";
 import { pruneCarryOverMarks } from "./review-mark-lineage.js";
 import {
   fileDiffFromGit,
@@ -122,10 +124,23 @@ export async function loadExplicitReviewState(
       console.warn("Could not re-anchor review comments", error);
     }
   }
+  const lineageId = createReviewLineageId(reviewTarget);
+  const baselinePaths = storage.reconcileReviewBaselines({
+    diffPaths: new Set(diffs.map((diff) => diff.newPath)),
+    ...(lineageId ? { lineageId } : {}),
+    loadStartedAt,
+    projectId: project.id,
+    reviewTargetId,
+    staleBefore: baselineStaleBefore(loadStartedAt)
+  });
   const files = states.map((state, index) => {
     const summary = result.files[index];
     if (!summary) throw new Error(`Review summary missing for ${state.path}`);
-    return { state, summary };
+    return state.invalidated &&
+      baselinePaths.has(state.path) &&
+      isBaselineEligible(reviewTarget, summary)
+      ? { sinceReviewAvailable: true as const, state, summary }
+      : { state, summary };
   });
   return { files, progress: calculateProgress(states), reviewTarget, reviewTargetId };
 }

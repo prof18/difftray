@@ -437,3 +437,134 @@ describe("selected contexts after a rewrite", () => {
     expect(store.getProject(projectId)?.defaultCommitRef).toBe(oldSha);
   });
 });
+
+describe("reviewed baselines", () => {
+  const selector = { kind: "working-tree" } as const;
+
+  async function markedEdit(
+    options: { readonly baseline: boolean } = { baseline: true }
+  ) {
+    const { root, store, service } = fixture();
+    const project = await registeredProject(root, store, service);
+    writeFileSync(path.join(root, "file.txt"), "edit 1\n");
+    const loaded = await loadExplicitReviewState(store, project, selector, false);
+    const state = fileState(loaded, "file.txt");
+    if (!state) throw new Error("file.txt missing");
+    expect(
+      store.verifyAndMarkReviewed({
+        ...reviewMarkLineageFields(loaded.reviewTarget, state.diff),
+        ...(options.baseline ? { baseline: { oldBlobId: null, text: "edit 1\n" } } : {}),
+        currentDiffHash: state.diffHash,
+        displayedDiffHash: state.diffHash,
+        path: "file.txt",
+        projectId: project.id,
+        reviewTargetId: loaded.reviewTargetId
+      })
+    ).toEqual({ marked: true });
+    return { loaded, project, root, store };
+  }
+
+  function entry(loaded: LoadedReviewState, filePath: string) {
+    return loaded.files.find(({ state }) => state.path === filePath);
+  }
+
+  it("offers the since-review view for an edited file with a saved text", async () => {
+    const { project, root, store } = await markedEdit();
+    writeFileSync(path.join(root, "file.txt"), "edit 2\n");
+
+    const next = await loadExplicitReviewState(store, project, selector, false);
+
+    expect(entry(next, "file.txt")?.state.invalidated).toBe(true);
+    expect(entry(next, "file.txt")?.sinceReviewAvailable).toBe(true);
+  });
+
+  it("does not offer it while the file stays reviewed", async () => {
+    const { project, store } = await markedEdit();
+
+    const next = await loadExplicitReviewState(store, project, selector, false);
+
+    expect(entry(next, "file.txt")).not.toHaveProperty("sinceReviewAvailable");
+  });
+
+  it("does not offer it when the mark has no saved text", async () => {
+    const { project, root, store } = await markedEdit({ baseline: false });
+    writeFileSync(path.join(root, "file.txt"), "edit 2\n");
+
+    const next = await loadExplicitReviewState(store, project, selector, false);
+
+    expect(entry(next, "file.txt")).not.toHaveProperty("sinceReviewAvailable");
+  });
+
+  it("deletes the saved text when the file leaves the diff", async () => {
+    const { loaded, project, root, store } = await markedEdit();
+    await new Promise((resolve) => setTimeout(resolve, 5));
+    writeFileSync(path.join(root, "file.txt"), "initial\n");
+
+    await loadExplicitReviewState(store, project, selector, false);
+
+    expect(
+      store.findReviewBaseline({
+        path: "file.txt",
+        reviewTargetId: loaded.reviewTargetId
+      })
+    ).toBeNull();
+  });
+
+  it("keeps offering it on a new working-tree target of the same lineage", async () => {
+    const { project, root, store } = await markedEdit();
+    git(root, "commit", "-am", "edit 1");
+    writeFileSync(path.join(root, "file.txt"), "edit 2\n");
+
+    const next = await loadExplicitReviewState(store, project, selector, false);
+
+    expect(entry(next, "file.txt")?.sinceReviewAvailable).toBe(true);
+  });
+
+  it("carries a commit review's text through an amend", async () => {
+    const { root, store } = fixture();
+    const service = createReviewContextService(store);
+    git(root, "checkout", "--quiet", "-b", "b1");
+    writeFileSync(path.join(root, "feature.txt"), "feature\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "feature");
+    const oldSha = git(root, "rev-parse", "HEAD");
+    const project = await registeredProject(root, store, service);
+    const before = await loadExplicitReviewState(
+      store,
+      project,
+      { kind: "commit", commit: oldSha },
+      false
+    );
+    const state = fileState(before, "feature.txt");
+    if (!state) throw new Error("feature.txt missing");
+    store.verifyAndMarkReviewed({
+      ...reviewMarkLineageFields(before.reviewTarget, state.diff),
+      baseline: { oldBlobId: null, text: "feature\n" },
+      currentDiffHash: state.diffHash,
+      displayedDiffHash: state.diffHash,
+      path: "feature.txt",
+      projectId: project.id,
+      reviewTargetId: before.reviewTargetId
+    });
+    writeFileSync(path.join(root, "feature.txt"), "feature amended\n");
+    git(root, "add", ".");
+    git(root, "commit", "--quiet", "--amend", "--no-edit");
+    const newSha = git(root, "rev-parse", "HEAD");
+
+    const after = await loadExplicitReviewState(
+      store,
+      project,
+      { kind: "commit", commit: newSha },
+      false
+    );
+
+    expect(entry(after, "feature.txt")?.state.invalidated).toBe(true);
+    expect(entry(after, "feature.txt")?.sinceReviewAvailable).toBe(true);
+    expect(
+      store.findReviewBaseline({
+        path: "feature.txt",
+        reviewTargetId: after.reviewTargetId
+      })
+    ).toMatchObject({ text: "feature\n" });
+  });
+});

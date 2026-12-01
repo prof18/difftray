@@ -85,6 +85,7 @@ export type ProjectLoadProgressPatch = Omit<
 >;
 
 export type FileReviewStateWithSummary = {
+  readonly sinceReviewAvailable?: true;
   readonly state: FileReviewState;
   readonly summary: GitFileDiffSummary;
 };
