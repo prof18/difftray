@@ -96,6 +96,7 @@ describe("diff surface browser harness fixtures", () => {
       "show_file",
       "show_file",
       "show_file",
+      "show_file",
       "show_file"
     ] satisfies readonly DiffSurfaceHostMessage["kind"][];
 
@@ -104,6 +105,14 @@ describe("diff surface browser harness fixtures", () => {
     for (const action of actions) {
       expect(parseHostMessage(action.message)).toEqual(action.message);
     }
+  });
+
+  it("offers the fixture file in read-only mode", () => {
+    const readOnly = createDiffSurfaceHarnessActions().find(
+      (action) => action.label === "Show read-only file"
+    );
+
+    expect(readOnly?.message).toMatchObject({ kind: "show_file", readOnly: true });
   });
 
   it("keeps xss fixture payload inert and available to the patch renderer", () => {

@@ -19,6 +19,8 @@ import {
 import {
   createSurfaceFileDiffOptions,
   createSurfacePierreRenderModel,
+  readOnlyParseFailedMessage,
+  readOnlyParseTimeoutMs,
   resolveWhitespaceDisplay,
   surfaceAnnotationAnchor,
   surfaceAnnotationLocation,
@@ -50,6 +52,8 @@ export type DiffSurfaceAppState = {
   readonly oldText?: string;
   readonly patch: string;
   readonly path: string;
+  /** No line selection and no comments; the parse is time bounded. */
+  readonly readOnly?: boolean;
   readonly scrollTo?: DiffSurfaceScrollTarget;
   readonly showFileHeader: boolean;
   readonly status: "added" | "deleted" | "mode_changed" | "modified" | "renamed";
@@ -103,6 +107,7 @@ export function DiffSurfaceApp({
       }),
     [state.comments, state.diffHash, state.draft, state.path]
   );
+  const readOnly = state.readOnly === true;
   const parsedModel = useMemo(
     () =>
       createSurfacePierreRenderModel({
@@ -110,11 +115,13 @@ export function DiffSurfaceApp({
         ignoreWhitespace: state.ignoreWhitespace,
         ...(state.newText === undefined ? {} : { newText: state.newText }),
         ...(state.oldText === undefined ? {} : { oldText: state.oldText }),
+        ...(readOnly ? { parseTimeoutMs: readOnlyParseTimeoutMs } : {}),
         patch: state.patch,
         path: state.path,
         status: state.status
       }),
     [
+      readOnly,
       state.diffHash,
       state.ignoreWhitespace,
       state.newText,
@@ -132,11 +139,13 @@ export function DiffSurfaceApp({
         diffHash: state.diffHash,
         ...(state.newText === undefined ? {} : { newText: state.newText }),
         ...(state.oldText === undefined ? {} : { oldText: state.oldText }),
+        ...(readOnly ? { parseTimeoutMs: readOnlyParseTimeoutMs } : {}),
         patch: state.patch,
         path: state.path,
         status: state.status
       }));
   }, [
+    readOnly,
     state.diffHash,
     state.newText,
     state.oldText,
@@ -163,11 +172,19 @@ export function DiffSurfaceApp({
       createSurfaceFileDiffOptions<SurfaceAnnotationMetadata>({
         diffMode: state.diffMode,
         ...selection.options,
+        readOnly,
         resolvedTheme: state.theme.scheme,
         wrapLines: state.wrapLines
       }),
-    [selection.options, state.diffMode, state.theme.scheme, state.wrapLines]
+    [readOnly, selection.options, state.diffMode, state.theme.scheme, state.wrapLines]
   );
+
+  useEffect(() => {
+    if (readOnly && model.kind === "fallback" && model.whitespaceOnly !== true) {
+      onSurfaceMessage?.({ kind: "error", message: readOnlyParseFailedMessage });
+    }
+    // The host is told once per file state, not on every callback change.
+  }, [readOnly, state.diffHash, model]);
 
   useEffect(() => {
     if (!scrollTo) {
@@ -221,6 +238,7 @@ export function DiffSurfaceApp({
         data-diff-mode={state.diffMode}
         data-view-mode="diff"
         data-ignore-whitespace={String(state.ignoreWhitespace)}
+        data-read-only={String(readOnly)}
         data-wrap-lines={String(state.wrapLines)}
         ref={setSurfaceRef}
         style={selection.barHeight ? { paddingBottom: selection.barHeight } : undefined}
@@ -381,13 +399,14 @@ function useSurfaceSelection(
   const mouse = useRef<SurfacePointer | undefined>(undefined);
   const touch = useRef<SurfacePointer | undefined>(undefined);
   const preview = useRef<SelectedLineRange | null>(null);
-  const latest = useRef({ model, onSurfaceMessage, path: state.path });
-  latest.current = { model, onSurfaceMessage, path: state.path };
+  const readOnly = state.readOnly === true;
+  const latest = useRef({ model, onSurfaceMessage, path: state.path, readOnly });
+  latest.current = { model, onSurfaceMessage, path: state.path, readOnly };
   const [controller] = useState(() =>
     createSurfaceTouchSelection({
       onRangeChange: setRange,
       onSelect: (selected) => {
-        if (!selected.side) return;
+        if (latest.current.readOnly || !selected.side) return;
         const start = {
           lineNumber: selected.start,
           side: selected.side,
@@ -409,7 +428,7 @@ function useSurfaceSelection(
     })
   );
   const emitRange = useCallback((selected: SelectedLineRange) => {
-    if (!selected.side) return;
+    if (latest.current.readOnly || !selected.side) return;
     const side = selected.side;
     const message = createLineRangeSelectedMessage(
       {
@@ -459,6 +478,7 @@ function useSurfaceSelection(
       redraw((value) => value + 1);
     }
     function down(event: PointerEvent) {
+      if (latest.current.readOnly) return;
       const target = surfaceTouchTarget(event);
       if (!target || event.button !== 0) return;
       const currentModel = latest.current.model;
@@ -580,6 +600,7 @@ function useSurfaceSelection(
     state.diffHash,
     state.diffMode,
     state.ignoreWhitespace,
+    state.readOnly,
     surfaceRef
   ]);
   useEffect(() => {

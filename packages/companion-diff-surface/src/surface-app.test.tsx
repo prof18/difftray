@@ -4,6 +4,15 @@ import { describe, expect, it } from "vitest";
 import { DiffSurfaceApp, type DiffSurfaceAppState } from "./surface-app.js";
 
 describe("diff surface app", () => {
+  it("marks the surface read-only only when the state asks for it", () => {
+    expect(
+      renderToStaticMarkup(<DiffSurfaceApp state={state({ readOnly: true })} />)
+    ).toContain('data-read-only="true"');
+    expect(renderToStaticMarkup(<DiffSurfaceApp state={state()} />)).toContain(
+      'data-read-only="false"'
+    );
+  });
+
   it("mounts the Pierre diff renderer instead of the legacy parsed row renderer", () => {
     const html = renderToStaticMarkup(<DiffSurfaceApp state={state()} />);
 

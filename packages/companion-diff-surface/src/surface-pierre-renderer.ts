@@ -5,6 +5,7 @@ import {
   type DiffLineAnnotation,
   type FileContents,
   type FileDiffMetadata,
+  type ParseDiffOptions,
   type VirtualFileMetrics
 } from "@pierre/diffs";
 import type { FileDiffOptions } from "@pierre/diffs/react";
@@ -35,11 +36,18 @@ export type SurfacePierreRenderModelInput = {
   readonly ignoreWhitespace?: boolean;
   readonly newText?: string;
   readonly oldText?: string;
+  /** Milliseconds before the line diff gives up; the model is then the fallback. */
+  readonly parseTimeoutMs?: number;
   readonly patch: string;
   readonly path: string;
   readonly previousPath?: string;
   readonly status: FileDiffStatus;
 };
+
+/** The bound of a read-only parse; a normal file keeps today's unbounded parse. */
+export const readOnlyParseTimeoutMs = 1000;
+/** The error message the surface sends when a read-only file cannot be parsed in time. */
+export const readOnlyParseFailedMessage = "read_only_diff_unavailable";
 
 export type SurfaceCommentDraft = DiffSurfaceDraftRange & {
   readonly body: string;
@@ -199,10 +207,12 @@ export function createSurfaceFileDiffOptions<LAnnotation = undefined>({
   onLineSelectionStart,
   onLineSelectionChange,
   onLineSelectionEnd,
+  readOnly,
   resolvedTheme,
   wrapLines
 }: {
   readonly diffMode: DiffSurfaceMode;
+  readonly readOnly?: boolean;
   readonly onLineNumberClick?: FileDiffOptions<
     LAnnotation,
     undefined
@@ -228,17 +238,21 @@ export function createSurfaceFileDiffOptions<LAnnotation = undefined>({
     diffStyle: diffMode,
     disableBackground: false,
     disableFileHeader: true,
-    enableLineSelection: true,
+    enableLineSelection: readOnly !== true,
     expansionLineCount: 40,
     expandUnchanged: false,
     hunkSeparators: "line-info-basic",
     lineDiffType: "word-alt",
     lineHoverHighlight: "both",
     maxLineDiffLength,
-    ...(onLineNumberClick ? { onLineNumberClick } : {}),
-    ...(onLineSelectionStart ? { onLineSelectionStart } : {}),
-    ...(onLineSelectionChange ? { onLineSelectionChange } : {}),
-    ...(onLineSelectionEnd ? { onLineSelectionEnd } : {}),
+    ...(readOnly === true
+      ? {}
+      : {
+          ...(onLineNumberClick ? { onLineNumberClick } : {}),
+          ...(onLineSelectionStart ? { onLineSelectionStart } : {}),
+          ...(onLineSelectionChange ? { onLineSelectionChange } : {}),
+          ...(onLineSelectionEnd ? { onLineSelectionEnd } : {})
+        }),
     overflow: wrapLines ? "wrap" : "scroll",
     stickyHeader: false,
     theme: intellijIslandsDiffTheme,
@@ -339,12 +353,18 @@ function createFullSnapshotModel(
 
   const ignoreWhitespace = input.ignoreWhitespace === true;
   try {
-    const fileDiff = parseDiffFromFile(
-      oldFile,
-      newFile,
-      ignoreWhitespace ? { ignoreWhitespace: true } : undefined,
-      true
-    );
+    // The diff package accepts timeout and returns no patch when it is hit, which
+    // makes parseDiffFromFile throw; ParseDiffOptions does not list the key.
+    const options =
+      ignoreWhitespace || input.parseTimeoutMs !== undefined
+        ? ({
+            ...(ignoreWhitespace ? { ignoreWhitespace: true } : {}),
+            ...(input.parseTimeoutMs !== undefined
+              ? { timeout: input.parseTimeoutMs }
+              : {})
+          } as ParseDiffOptions)
+        : undefined;
+    const fileDiff = parseDiffFromFile(oldFile, newFile, options, true);
     if (
       ignoreWhitespace &&
       fileDiff.hunks.length === 0 &&

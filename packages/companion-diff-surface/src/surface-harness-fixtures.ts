@@ -58,6 +58,11 @@ export function createDiffSurfaceHarnessActions(): readonly DiffSurfaceHarnessAc
       message: createFixtureShowFileMessage()
     },
     {
+      detail: "Same fixture without comment selection.",
+      label: "Show read-only file",
+      message: { ...createFixtureShowFileMessage(), readOnly: true }
+    },
+    {
       detail:
         "Load a mixed context, deletion, and addition range fixture with hostile wrapping.",
       label: "Show range fixture",
@@ -302,7 +307,10 @@ export function createLargeFixturePatch({
   return lines.join("\n");
 }
 
-function createFixtureShowFileMessage(): DiffSurfaceHostMessage {
+function createFixtureShowFileMessage(): Extract<
+  DiffSurfaceHostMessage,
+  { readonly kind: "show_file" }
+> {
   return {
     comments: [fixtureComment({})],
     diffHash: "harness-xss-fixture",

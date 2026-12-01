@@ -54,6 +54,8 @@ export type DiffSurfaceHostMessage =
       readonly oldText?: string;
       readonly patch: string;
       readonly path: string;
+      /** No line selection and no comments; the parse is time bounded. */
+      readonly readOnly?: boolean;
       readonly scrollTo?: DiffSurfaceScrollTarget;
       readonly status: FileDiffStatus;
     }
@@ -217,6 +219,7 @@ function parseShowFileMessage(
       "oldText",
       "patch",
       "path",
+      "readOnly",
       "scrollTo",
       "status"
     ]) ||
@@ -226,7 +229,8 @@ function parseShowFileMessage(
     !isFileDiffStatus(input.status) ||
     !Array.isArray(input.comments) ||
     (input.newText !== undefined && typeof input.newText !== "string") ||
-    (input.oldText !== undefined && typeof input.oldText !== "string")
+    (input.oldText !== undefined && typeof input.oldText !== "string") ||
+    (input.readOnly !== undefined && typeof input.readOnly !== "boolean")
   ) {
     return null;
   }
@@ -245,6 +249,7 @@ function parseShowFileMessage(
     ...(input.oldText === undefined ? {} : { oldText: input.oldText }),
     patch: input.patch,
     path: input.path,
+    ...(input.readOnly === true ? { readOnly: true } : {}),
     status: input.status,
     ...(scrollTo ? { scrollTo } : {})
   };

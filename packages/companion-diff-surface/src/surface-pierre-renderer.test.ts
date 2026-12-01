@@ -335,3 +335,70 @@ describe("resolveWhitespaceDisplay", () => {
     expect(thunk).not.toHaveBeenCalled();
   });
 });
+
+describe("read-only surface", () => {
+  function unrelatedText(seed: number): string {
+    let s = seed;
+    const lines: string[] = [];
+    for (let index = 0; index < 5_000; index += 1) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      lines.push(`line ${String(s % 1000000)}`);
+    }
+    return `${lines.join("\n")}\n`;
+  }
+
+  it("falls back when the bounded parse hits its time limit", () => {
+    const startedAt = performance.now();
+    const model = createSurfacePierreRenderModel({
+      ...base,
+      newText: unrelatedText(2),
+      oldText: unrelatedText(1),
+      parseTimeoutMs: 200,
+      patch: ""
+    });
+
+    expect(model.kind).toBe("fallback");
+    expect(performance.now() - startedAt).toBeLessThan(2_000);
+  });
+
+  it("parses small texts within the bound", () => {
+    expect(
+      createSurfacePierreRenderModel({
+        ...base,
+        newText: "b\n",
+        oldText: "a\n",
+        parseTimeoutMs: 200,
+        patch: ""
+      }).kind
+    ).toBe("diff");
+  });
+
+  it("turns off line selection and drops the selection callbacks", () => {
+    const callbacks = {
+      onLineNumberClick: vi.fn(),
+      onLineSelectionChange: vi.fn(),
+      onLineSelectionEnd: vi.fn(),
+      onLineSelectionStart: vi.fn()
+    };
+    const readOnly = createSurfaceFileDiffOptions({
+      ...callbacks,
+      diffMode: "unified",
+      readOnly: true,
+      resolvedTheme: "light",
+      wrapLines: true
+    });
+
+    expect(readOnly.enableLineSelection).toBe(false);
+    for (const key of Object.keys(callbacks)) {
+      expect(readOnly).not.toHaveProperty(key);
+    }
+    expect(
+      createSurfaceFileDiffOptions({
+        ...callbacks,
+        diffMode: "unified",
+        resolvedTheme: "light",
+        wrapLines: true
+      }).enableLineSelection
+    ).toBe(true);
+  });
+});

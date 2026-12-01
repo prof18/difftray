@@ -140,6 +140,7 @@ window.__difftrayReceive = (rawMessage) => {
       delete stateWithoutScrollTarget.scrollTo;
       delete stateWithoutScrollTarget.newText;
       delete stateWithoutScrollTarget.oldText;
+      delete stateWithoutScrollTarget.readOnly;
 
       state = {
         ...stateWithoutScrollTarget,
@@ -150,6 +151,7 @@ window.__difftrayReceive = (rawMessage) => {
         ...(message.oldText === undefined ? {} : { oldText: message.oldText }),
         patch: message.patch,
         path: message.path,
+        ...(message.readOnly === true ? { readOnly: true } : {}),
         status: message.status,
         ...(message.scrollTo === undefined ? {} : { scrollTo: message.scrollTo })
       };

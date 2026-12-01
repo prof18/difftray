@@ -104,6 +104,27 @@ describe("diff surface host messages", () => {
     ).toBeNull();
   });
 
+  it("accepts the optional read-only flag of show_file", () => {
+    const showFile = {
+      comments: [],
+      diffHash: "hash",
+      kind: "show_file",
+      patch: "",
+      path: "src/a.ts",
+      status: "modified"
+    };
+
+    expect(parseHostMessage({ ...showFile, readOnly: true })).toEqual({
+      ...showFile,
+      readOnly: true
+    });
+    expect(parseHostMessage(showFile)).not.toHaveProperty("readOnly");
+    expect(parseHostMessage({ ...showFile, readOnly: false })).not.toHaveProperty(
+      "readOnly"
+    );
+    expect(parseHostMessage({ ...showFile, readOnly: "yes" })).toBeNull();
+  });
+
   it("reassembles chunked host messages before strict parsing", () => {
     const receiver = createDiffSurfaceHostMessageReceiver();
     const message = JSON.stringify({

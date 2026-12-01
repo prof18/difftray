@@ -917,6 +917,28 @@ async function checkTouchComments(browser, url) {
       (await selections())[0].lineEnd === 5,
     "Wrapped unified range must emit once"
   );
+  await page.getByRole("button", { name: /Show read-only file/ }).click();
+  await gutters.first().waitFor();
+  await clear();
+  await touch(gutters.first());
+  assert((await selections()).length === 0, "Read-only tap must not emit a selection");
+  await touch(gutters.first(), 650);
+  assert(
+    (await page.getByRole("button", { name: "Comment", exact: true }).count()) === 0,
+    "Read-only hold must not show a range bar"
+  );
+  assert((await selections()).length === 0, "Read-only hold must not emit a selection");
+  // switch to read-only with an active range clears it
+  await page.getByRole("button", { name: /Show file/ }).click();
+  await gutters.first().waitFor();
+  await touch(gutters.first(), 650);
+  await page.getByRole("button", { name: "Comment", exact: true }).waitFor();
+  await page.getByRole("button", { name: /Show read-only file/ }).click();
+  await page.waitForTimeout(100);
+  assert(
+    (await page.getByRole("button", { name: "Comment", exact: true }).count()) === 0,
+    "Switching to read-only must clear an active range"
+  );
   await page.addInitScript(() => {
     window.ReactNativeWebView = {
       postMessage() {
