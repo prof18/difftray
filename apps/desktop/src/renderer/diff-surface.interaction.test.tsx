@@ -281,6 +281,58 @@ describe("desktop comment selection", () => {
     });
   });
 
+  it("never starts a comment in read-only mode", () => {
+    props = { ...props, readOnly: true };
+    render();
+    pointer("pointerdown");
+    pointer("pointerup");
+    act(() => options?.onLineSelectionEnd?.({ start: 10, end: 10, side: "additions" }));
+    click(10);
+    expect(props.onStartComment).not.toHaveBeenCalled();
+  });
+
+  it("reports a read-only parse that hit the time bound once", () => {
+    const onReadOnlyParseFailed = vi.fn();
+    props = {
+      ...props,
+      diffHash: "h1:since:h0",
+      newText: unrelatedText(2),
+      oldText: unrelatedText(1),
+      onReadOnlyParseFailed,
+      patch: "",
+      readOnly: true
+    };
+    render();
+    render();
+
+    expect(onReadOnlyParseFailed).toHaveBeenCalledExactlyOnceWith("h1:since:h0");
+  });
+
+  it("never reports a parse failure for a parsed or a full-diff file", () => {
+    const onReadOnlyParseFailed = vi.fn();
+    props = {
+      ...props,
+      diffHash: "small",
+      newText: "b\n",
+      oldText: "a\n",
+      onReadOnlyParseFailed,
+      patch: "",
+      readOnly: true
+    };
+    render();
+    props = {
+      ...props,
+      diffHash: "binary",
+      newText: undefined,
+      oldText: undefined,
+      patch: "diff --git a/a.png b/a.png\nBinary file changed (1 bytes)\nsha256 abc",
+      readOnly: false
+    };
+    render();
+
+    expect(onReadOnlyParseFailed).not.toHaveBeenCalled();
+  });
+
   it("does not turn a canceled or cross-side drag into a single-line comment", () => {
     pointer("pointerdown");
     pointer("pointermove", 50);
@@ -301,3 +353,13 @@ describe("desktop comment selection", () => {
     expect(props.onStartComment).not.toHaveBeenCalled();
   });
 });
+
+function unrelatedText(seed: number): string {
+  let s = seed;
+  const lines: string[] = [];
+  for (let index = 0; index < 5_000; index += 1) {
+    s = (s * 1103515245 + 12345) & 0x7fffffff;
+    lines.push(`line ${String(s % 1000000)}`);
+  }
+  return `${lines.join("\n")}\n`;
+}

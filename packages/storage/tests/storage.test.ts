@@ -772,9 +772,21 @@ describe("storage", () => {
       notifyOnDrift: true,
       reviewResetTrigger: "diff_content",
       showGeneratedFiles: false,
+      showSinceReview: true,
       themeMode: "system",
       wrapDiffLines: true
     });
+    storage.close();
+  });
+
+  it("defaults to the since-review view and persists turning it off", () => {
+    const storage = openStorage(":memory:");
+    const settings = storage.getAppSettings();
+    expect(settings.showSinceReview).toBe(true);
+
+    storage.upsertAppSettings({ ...settings, showSinceReview: false });
+
+    expect(storage.getAppSettings().showSinceReview).toBe(false);
     storage.close();
   });
 
@@ -795,6 +807,7 @@ describe("storage", () => {
       notifyOnDrift: false,
       reviewResetTrigger: "line_count",
       showGeneratedFiles: true,
+      showSinceReview: true,
       themeMode: "light",
       wrapDiffLines: false
     });
@@ -813,6 +826,7 @@ describe("storage", () => {
       notifyOnDrift: false,
       reviewResetTrigger: "line_count",
       showGeneratedFiles: true,
+      showSinceReview: true,
       themeMode: "light",
       wrapDiffLines: false
     });
@@ -875,6 +889,7 @@ describe("storage", () => {
         notifyOnDrift: true,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: false,
+        showSinceReview: true,
         themeMode: "system",
         wrapDiffLines: true
       });
@@ -899,6 +914,7 @@ describe("storage", () => {
         notifyOnDrift: true,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: false,
+        showSinceReview: true,
         themeMode: "system",
         wrapDiffLines: true
       });
@@ -1002,6 +1018,7 @@ describe("storage", () => {
         notifyOnDrift: false,
         reviewResetTrigger: "commit_sha",
         showGeneratedFiles: true,
+        showSinceReview: true,
         themeMode: "system",
         wrapDiffLines: true
       });

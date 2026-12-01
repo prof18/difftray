@@ -6,6 +6,7 @@ export {
   COMPANION_CAPABILITY_PROJECT_IDENTITY,
   COMPANION_CAPABILITY_PROJECT_SUMMARY_STATE,
   COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE,
+  COMPANION_CAPABILITY_REVIEW_SINCE,
   COMPANION_CAPABILITY_WORKTREE_LABELS,
   COMPANION_PROTOCOL_VERSION
 } from "./version.js";
@@ -113,8 +114,23 @@ export type ReviewFileView = {
   readonly previousPath?: string;
   readonly reviewable: boolean;
   readonly reviewed: boolean;
+  /** Set only for a file changed after review whose reviewed text is saved. */
+  readonly sinceReviewAvailable?: true;
   readonly status: FileDiffStatus;
   readonly visible: boolean;
+};
+
+export type ReviewedBaselineView = {
+  /** True when the old side of the file differs from the old side at review time. */
+  readonly baseChanged: boolean;
+  /** The diff hash the file had when it was marked; a cache key, never sent back. */
+  readonly reviewedDiffHash: string;
+  /** The reviewed new-side text. */
+  readonly text: string;
+};
+
+export type ReviewedBaselineResponse = {
+  readonly baseline: ReviewedBaselineView;
 };
 
 export type ReviewFileDiffContentView = {

@@ -1364,6 +1364,7 @@ function appSettings(input: Partial<AppSettingsView>): AppSettingsView {
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,
+    showSinceReview: true,
     themeMode: "system",
     wrapDiffLines: true,
     ...input

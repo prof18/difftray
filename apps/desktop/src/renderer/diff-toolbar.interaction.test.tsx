@@ -43,16 +43,39 @@ describe("DiffToolbar file comment button", () => {
     expect(fileCommentButton().disabled).toBe(true);
   });
 
+  it("switches between the full diff and the since-review view", () => {
+    const onSinceReviewViewChange = vi.fn();
+    renderToolbar({
+      copyDisabled: false,
+      onSinceReviewViewChange,
+      onStartFileComment: vi.fn(),
+      sinceReviewView: "full"
+    });
+
+    act(() => {
+      button("Since review").click();
+    });
+    act(() => {
+      button("Full diff").click();
+    });
+
+    expect(onSinceReviewViewChange.mock.calls).toEqual([["since"], ["full"]]);
+  });
+
   function renderToolbar({
     copyDisabled,
+    onSinceReviewViewChange,
     onStartFileComment,
     onToggleViewMode = vi.fn(),
-    renderedViewAvailable = false
+    renderedViewAvailable = false,
+    sinceReviewView
   }: {
     readonly copyDisabled: boolean;
+    readonly onSinceReviewViewChange?: (view: "full" | "since") => void;
     readonly onStartFileComment: () => void;
     readonly onToggleViewMode?: () => void;
     readonly renderedViewAvailable?: boolean;
+    readonly sinceReviewView?: "full" | "since";
   }): void {
     act(() => {
       root.render(
@@ -86,6 +109,8 @@ describe("DiffToolbar file comment button", () => {
           renderedViewAvailable={renderedViewAvailable}
           reportCommentCount={0}
           viewMode="diff"
+          {...(onSinceReviewViewChange ? { onSinceReviewViewChange } : {})}
+          {...(sinceReviewView ? { sinceReviewView } : {})}
         />
       );
     });
@@ -108,6 +133,14 @@ describe("DiffToolbar file comment button", () => {
 
     expect(onToggleViewMode).toHaveBeenCalledTimes(1);
   });
+
+  function button(label: string): HTMLButtonElement {
+    const element = container.querySelector(`[aria-label="${label}"]`);
+    if (!(element instanceof HTMLButtonElement)) {
+      throw new Error(`Missing ${label} button`);
+    }
+    return element;
+  }
 
   function fileCommentButton(): HTMLButtonElement {
     const element = container.querySelector('[aria-label="Comment on file"]');

@@ -103,6 +103,7 @@ export function upsertAppSettings(db: DatabaseSync, settings: AppSettingsRecord)
     upsertAppSetting(db, "notify_on_drift", settings.notifyOnDrift ? "1" : "0");
     upsertAppSetting(db, "review_reset_trigger", settings.reviewResetTrigger);
     upsertAppSetting(db, "show_generated_files", settings.showGeneratedFiles ? "1" : "0");
+    upsertAppSetting(db, "show_since_review", settings.showSinceReview ? "1" : "0");
     upsertAppSetting(db, "theme_mode", settings.themeMode);
     upsertAppSetting(db, "wrap_diff_lines", settings.wrapDiffLines ? "1" : "0");
     db.exec("commit");
@@ -124,6 +125,7 @@ export function getAppSettings(db: DatabaseSync): AppSettingsRecord {
   const notifyOnDrift = getAppSetting(db, "notify_on_drift");
   const reviewResetTrigger = getAppSetting(db, "review_reset_trigger");
   const showGeneratedFiles = getAppSetting(db, "show_generated_files");
+  const showSinceReview = getAppSetting(db, "show_since_review");
   const themeMode = getAppSetting(db, "theme_mode");
   const wrapDiffLines = getAppSetting(db, "wrap_diff_lines");
   const editorLaunchConfig =
@@ -156,6 +158,7 @@ export function getAppSettings(db: DatabaseSync): AppSettingsRecord {
       showGeneratedFiles,
       legacySettings.showGeneratedFiles
     ),
+    showSinceReview: appBooleanSetting(showSinceReview, true),
     themeMode: isThemeMode(themeMode) ? themeMode : "system",
     wrapDiffLines: appBooleanSetting(wrapDiffLines, legacySettings.wrapDiffLines)
   };
@@ -243,6 +246,7 @@ function latestLegacyProjectAppSettings(db: DatabaseSync): AppSettingsRecord {
     notifyOnDrift: row.notify_on_drift === 1,
     reviewResetTrigger: reviewResetTriggerFromValue(row.review_reset_trigger),
     showGeneratedFiles: row.show_generated_files === 1,
+    showSinceReview: true,
     themeMode: "system",
     wrapDiffLines: true
   };

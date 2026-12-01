@@ -7,6 +7,7 @@ import {
   COMPANION_CAPABILITY_PROJECT_IDENTITY,
   COMPANION_CAPABILITY_PROJECT_SUMMARY_STATE,
   COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE,
+  COMPANION_CAPABILITY_REVIEW_SINCE,
   COMPANION_CAPABILITY_WORKTREE_LABELS,
   COMPANION_PROTOCOL_VERSION,
   openEnvelope,
@@ -1913,6 +1914,48 @@ describe("companion file comments and review notes", () => {
       expect(capable.plain.body).toMatchObject({
         workspace: { fileComments: [fileComment], reviewNote }
       });
+    }
+  });
+
+  it("only flags since-review files to clients that opt in", async () => {
+    const workspaceWithSince = (projectId: string) => {
+      const workspace = testWorkspace(projectId);
+      const [first, ...rest] = workspace.files;
+      if (!first) throw new Error("test workspace has no file");
+      return {
+        ...workspace,
+        files: [{ ...first, sinceReviewAvailable: true as const }, ...rest]
+      };
+    };
+    const { baseUrl } = await startServer({
+      loadWorkspaceView: async (projectId) => workspaceWithSince(projectId),
+      updateDiffTarget: async (projectId) => workspaceWithSince(projectId)
+    });
+
+    for (const request of [
+      { logicalMethod: "GET", path: "/companion/v1/projects/project-1/workspace" },
+      {
+        body: { mode: "working_tree" },
+        logicalMethod: "POST",
+        path: "/companion/v1/projects/project-1/diff-target"
+      }
+    ]) {
+      const legacy = await encryptedRequest({ baseUrl, ...request });
+      const capable = await encryptedRequest({
+        baseUrl,
+        capabilities: [COMPANION_CAPABILITY_REVIEW_SINCE],
+        ...request
+      });
+      const legacyFile = (
+        legacy.plain.body as { workspace: { files: readonly object[] } }
+      ).workspace.files[0];
+      const capableFile = (
+        capable.plain.body as { workspace: { files: readonly object[] } }
+      ).workspace.files[0];
+
+      expect(legacyFile).toBeDefined();
+      expect(Object.keys(legacyFile ?? {})).not.toContain("sinceReviewAvailable");
+      expect(capableFile).toMatchObject({ sinceReviewAvailable: true });
     }
   });
 

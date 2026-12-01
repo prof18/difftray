@@ -582,6 +582,7 @@ function settings(input: Partial<AppSettingsRecord>): AppSettingsRecord {
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,
+    showSinceReview: true,
     themeMode: "system",
     wrapDiffLines: true,
     ...input

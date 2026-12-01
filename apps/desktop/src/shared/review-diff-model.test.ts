@@ -366,3 +366,36 @@ describe("resolveWhitespaceDisplay", () => {
     expect(thunk).not.toHaveBeenCalled();
   });
 });
+
+describe("bounded since-review parse", () => {
+  function unrelatedText(seed: number): string {
+    let s = seed;
+    const lines: string[] = [];
+    for (let index = 0; index < 5_000; index += 1) {
+      s = (s * 1103515245 + 12345) & 0x7fffffff;
+      lines.push(`line ${String(s % 1000000)}`);
+    }
+    return `${lines.join("\n")}\n`;
+  }
+
+  it("falls back when the parse hits the time bound", () => {
+    const startedAt = performance.now();
+    const model = createDiffsRenderModel({
+      ...base,
+      newText: unrelatedText(2),
+      oldText: unrelatedText(1),
+      parseTimeoutMs: 200,
+      patch: ""
+    });
+
+    expect(model.kind).toBe("fallback");
+    expect(performance.now() - startedAt).toBeLessThan(2_000);
+  });
+
+  it("parses small texts with and without the bound", () => {
+    const small = { ...base, newText: "b\n", oldText: "a\n", patch: "" };
+
+    expect(createDiffsRenderModel({ ...small, parseTimeoutMs: 200 }).kind).toBe("diff");
+    expect(createDiffsRenderModel(small).kind).toBe("diff");
+  });
+});

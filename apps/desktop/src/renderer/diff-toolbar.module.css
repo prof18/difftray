@@ -79,6 +79,7 @@
 
 .diffTitleBlock {
   display: flex;
+  overflow: hidden;
   min-width: min(160px, 30%);
   flex: 1;
   flex-direction: column;
@@ -180,6 +181,10 @@
   border-color: var(--accent-line);
   background: var(--accent-soft);
   color: var(--text);
+}
+
+.sinceLabelShort {
+  display: none;
 }
 
 .verticalDivider {
@@ -285,6 +290,24 @@
 /* A narrow diff pane (small window, wide file list): the review button keeps its
    check and shortcut, the side control and gaps tighten, so the actions stay inside
    the toolbar's padding instead of running into the window edge. */
+@container (max-width: 780px) {
+  .sinceLabelLong {
+    display: none;
+  }
+
+  .sinceLabelShort {
+    display: inline;
+  }
+
+  .sinceDivider {
+    display: none;
+  }
+
+  .reviewButtonLabel {
+    display: none;
+  }
+}
+
 @container (max-width: 640px) {
   .diffActions {
     gap: 6px;

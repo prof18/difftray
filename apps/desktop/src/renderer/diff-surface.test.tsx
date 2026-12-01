@@ -4,6 +4,14 @@ import { describe, expect, it, vi } from "vitest";
 import { DiffSurface } from "./diff-surface.js";
 
 describe("DiffSurface", () => {
+  it("shows a notice above the diff", () => {
+    const html = renderToStaticMarkup(
+      <DiffSurface {...diffSurfaceProps({ notice: "x-notice" })} />
+    );
+
+    expect(html).toMatch(/<p[^>]*role="status"[^>]*>x-notice<\/p>/);
+  });
+
   it("renders fallback details for non-text diffs", () => {
     const html = renderToStaticMarkup(
       <DiffSurface

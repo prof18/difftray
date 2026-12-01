@@ -1,6 +1,9 @@
 import { describe, expect, expectTypeOf, it } from "vitest";
 
-import { COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES } from "../src/index.js";
+import {
+  COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES,
+  COMPANION_CAPABILITY_REVIEW_SINCE
+} from "../src/index.js";
 
 import type {
   FileDiffStatus,
@@ -44,5 +47,11 @@ describe("capabilities", () => {
     expect(COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES).toBe(
       "file-comments-review-notes-v1"
     );
+  });
+  it("exports the since-review capability and the optional file flag", () => {
+    expect(COMPANION_CAPABILITY_REVIEW_SINCE).toBe("review-since-v1");
+    expectTypeOf<ReviewFileView["sinceReviewAvailable"]>().toEqualTypeOf<
+      true | undefined
+    >();
   });
 });

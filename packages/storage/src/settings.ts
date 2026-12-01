@@ -24,6 +24,7 @@ export type AppSettingsRecord = {
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: ReviewResetTrigger;
   readonly showGeneratedFiles: boolean;
+  readonly showSinceReview: boolean;
   readonly themeMode: ThemeMode;
   readonly wrapDiffLines: boolean;
 };
@@ -81,6 +82,7 @@ export function defaultAppSettings(): AppSettingsRecord {
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,
+    showSinceReview: true,
     themeMode: "system",
     wrapDiffLines: true
   };

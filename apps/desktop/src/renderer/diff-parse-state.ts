@@ -21,6 +21,7 @@ export type CreateReadyDiffParseStateInput = {
   readonly newText: string | undefined;
   readonly oldText: string | undefined;
   readonly parseKey: string;
+  readonly parseTimeoutMs?: number;
   readonly patch: string;
   readonly previousPath: string | undefined;
   readonly status: ReviewFileView["status"];
@@ -33,6 +34,7 @@ export function createReadyDiffParseState({
   newText,
   oldText,
   parseKey,
+  parseTimeoutMs,
   patch,
   previousPath,
   status
@@ -44,6 +46,7 @@ export function createReadyDiffParseState({
     ignoreWhitespace,
     ...(newText !== undefined ? { newText } : {}),
     ...(oldText !== undefined ? { oldText } : {}),
+    ...(parseTimeoutMs !== undefined ? { parseTimeoutMs } : {}),
     patch,
     ...(previousPath !== undefined ? { previousPath } : {}),
     status

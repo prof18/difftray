@@ -151,6 +151,9 @@ export type DifftrayApi = {
     input: LoadFileDiffInput
   ) => Promise<ReviewFileDiffContentView | null>;
   readonly loadFileImage: (input: LoadFileImageInput) => Promise<FileImageView | null>;
+  readonly loadReviewedBaseline: (
+    input: LoadReviewedBaselineInput
+  ) => Promise<ReviewedBaselineView | null>;
   readonly loadProject: (
     projectId: string,
     options?: LoadProjectOptions
@@ -329,6 +332,7 @@ export type AppSettingsView = {
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;
+  readonly showSinceReview: boolean;
   readonly themeMode: ThemeMode;
   readonly wrapDiffLines: boolean;
 };
@@ -444,6 +448,7 @@ export type ReviewFileView = {
   readonly previousPath?: string;
   readonly reviewable: boolean;
   readonly reviewed: boolean;
+  readonly sinceReviewAvailable?: true;
   readonly status: "added" | "deleted" | "mode_changed" | "modified" | "renamed";
   readonly visible: boolean;
 };
@@ -487,6 +492,20 @@ export type LoadFileDiffInput = {
 export type FileImageSide = "new" | "old";
 export type FileImageStatus =
   "added" | "deleted" | "mode_changed" | "modified" | "renamed";
+
+export type ReviewedBaselineView = {
+  readonly baseChanged: boolean;
+  readonly reviewedDiffHash: string;
+  readonly text: string;
+};
+
+export type LoadReviewedBaselineInput = {
+  readonly diffHash: string;
+  readonly expectedReviewTargetId: string;
+  readonly path: string;
+  readonly previousPath?: string;
+  readonly projectId: string;
+};
 
 export type LoadFileImageInput = {
   readonly diffHash: string;
@@ -808,6 +827,7 @@ export type UpdateAppSettingsInput = {
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;
+  readonly showSinceReview: boolean;
   readonly themeMode: ThemeMode;
   readonly wrapDiffLines: boolean;
 };
@@ -993,6 +1013,11 @@ const api: DifftrayApi = {
     ) as Promise<ReviewFileDiffContentView | null>,
   loadFileImage: async (input) =>
     ipcRenderer.invoke("files:loadImage", input) as Promise<FileImageView | null>,
+  loadReviewedBaseline: async (input) =>
+    ipcRenderer.invoke(
+      "files:loadReviewedBaseline",
+      input
+    ) as Promise<ReviewedBaselineView | null>,
   loadProject: async (projectId, options = {}) =>
     ipcRenderer.invoke("projects:load", {
       projectId,

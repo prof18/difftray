@@ -191,6 +191,47 @@ describe("diff toolbar components", () => {
       renderToStaticMarkup(<DiffLoadingState filePath="src/App.tsx" status="deferred" />)
     ).toContain('aria-hidden="true"');
   });
+
+  it("shows the since-review switch only when it is offered", () => {
+    const toolbar = (sinceReviewView?: "full" | "since") =>
+      renderToStaticMarkup(
+        <DiffToolbar
+          commentCount={0}
+          copyDisabled={false}
+          copyPending={false}
+          diffMode="unified"
+          diffSideFocus="both"
+          disabled={false}
+          file={reviewFile("src/a.ts", { invalidated: true })}
+          onCopyCommentsReport={vi.fn()}
+          onDiffSideFocusChange={vi.fn()}
+          onOpenEditor={vi.fn()}
+          onSinceReviewViewChange={vi.fn()}
+          onStartFileComment={vi.fn()}
+          onToggleReviewed={vi.fn()}
+          onToggleViewMode={vi.fn()}
+          refName="worktree"
+          renderedViewAvailable={false}
+          reportCommentCount={0}
+          viewMode="diff"
+          {...(sinceReviewView ? { sinceReviewView } : {})}
+        />
+      );
+
+    expect(toolbar()).not.toContain('aria-label="Changes shown"');
+    const html = toolbar("since");
+    expect(html).toContain('aria-label="Changes shown"');
+    expect(html).toContain('aria-label="Full diff"');
+    expect(html).toContain('aria-label="Since review"');
+    expect(html).toContain(">Full diff<");
+    expect(html).toContain(">Since review<");
+    expect(html).toContain(">Full<");
+    expect(html).toContain(">Since<");
+    expect(html).toMatch(/aria-label="Since review" data-active="true"/);
+    expect(html).toMatch(
+      /<button aria-label="Comment on file"[^>]*disabled=""[^>]*title="Switch to Full diff to comment"/
+    );
+  });
 });
 
 function reviewFile(path: string, patch: Partial<ReviewFileView> = {}): ReviewFileView {

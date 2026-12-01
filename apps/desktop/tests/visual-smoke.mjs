@@ -462,6 +462,7 @@ try {
   });
   await captureDarkVariant(window, "desktop-review-invalidated");
   await captureNarrowVariant(app, window, "desktop-review-invalidated");
+  await expectSinceReviewView(app, window);
   await expectDismissibleOpenProjectError(app, window, nonGitPath);
   await window
     .locator('[data-project-tab-name="visual-secondary-repo"]')
@@ -2041,6 +2042,110 @@ async function captureDarkVariant(window, name) {
   await window.evaluate((theme) => {
     document.documentElement.dataset.theme = theme;
   }, originalTheme);
+}
+
+// tracked.txt was marked as "before/branch/after" and then gained the line "again".
+async function expectSinceReviewView(app, window) {
+  const sinceReviewNotice =
+    "Changes since your last review. Switch to Full diff to comment.";
+  await expectSelectedFile(window, "schema.generated.ts");
+  await window
+    .getByRole("button", { name: /tracked\.txt modified.*changed after review/ })
+    .click();
+  const group = window.getByRole("group", { name: "Changes shown" });
+  await group.waitFor({ timeout: 10_000 });
+  await window.getByText(sinceReviewNotice).waitFor({ timeout: 10_000 });
+  await expectRenderedDiffText(window, "again");
+  await window.screenshot({
+    fullPage: true,
+    path: path.join(artifactsDir, "desktop-since-review.png")
+  });
+  await captureNarrowVariant(app, window, "desktop-since-review");
+  await expectSinceReviewToolbarFits(app, window, group);
+
+  await window.getByRole("button", { name: "Full diff" }).click();
+  await window.getByText(sinceReviewNotice).waitFor({ state: "hidden", timeout: 10_000 });
+  await window.getByRole("button", { name: "Comment on file" }).click();
+  const fileComment = window.getByRole("textbox", { name: "File comment" });
+  await fileComment.waitFor({ timeout: 10_000 });
+  await fileComment.fill("since-review draft");
+
+  await window.getByRole("button", { name: "Since review" }).click();
+  await window.getByText(sinceReviewNotice).waitFor({ timeout: 10_000 });
+  const draftShown = await window.evaluate(() =>
+    [...document.querySelectorAll("textarea")].some((element) =>
+      element.value.includes("since-review draft")
+    )
+  );
+  if (draftShown || (await window.getByText("since-review draft").count()) > 0) {
+    throw new Error("The since-review view shows the file comment draft");
+  }
+  if (!(await window.getByRole("button", { name: "Comment on file" }).isDisabled())) {
+    throw new Error("Comment on file stays enabled in the since-review view");
+  }
+
+  await window.getByRole("button", { name: "Full diff" }).click();
+  await fileComment.waitFor({ timeout: 10_000 });
+  if ((await fileComment.inputValue()) !== "since-review draft") {
+    throw new Error("The file comment draft did not come back in the full diff");
+  }
+  await window
+    .getByRole("group", { name: "File comments" })
+    .getByRole("button", { name: "Cancel" })
+    .click();
+
+  await window.getByRole("button", { name: "Since review" }).click();
+  await window.getByText(sinceReviewNotice).waitFor({ timeout: 10_000 });
+  await window.getByRole("button", { name: "Mark reviewed" }).click();
+  await expectFileReviewState(window, "tracked.txt", "reviewed");
+
+  await window.getByRole("button", { name: /tracked\.txt modified/ }).click();
+  await window.getByRole("button", { name: "Unmark reviewed" }).click();
+  await window
+    .getByRole("button", { name: /tracked\.txt modified.*changed after review/ })
+    .waitFor({ timeout: 10_000 });
+  await group.waitFor({ state: "hidden", timeout: 10_000 });
+
+  await window.getByRole("button", { name: /schema\.generated\.ts/ }).click();
+  await expectSelectedFile(window, "schema.generated.ts");
+}
+
+// The toolbar must not overflow at the narrow window with either file pane width.
+async function expectSinceReviewToolbarFits(app, window, group) {
+  const bounds = await app.evaluate(({ BrowserWindow }) => {
+    const mainWindow = BrowserWindow.getAllWindows()[0];
+
+    if (!mainWindow) {
+      throw new Error("Expected a main window to resize");
+    }
+
+    const original = mainWindow.getBounds();
+    mainWindow.setSize(900, original.height);
+    return original;
+  });
+  await window.waitForTimeout(250);
+  const measure = () =>
+    group.evaluate((element) => {
+      const bar = element.parentElement?.parentElement;
+      return { client: bar?.clientWidth ?? 0, scroll: bar?.scrollWidth ?? 0 };
+    });
+  const pane220 = await measure();
+  await resizeFilePane(window, 340);
+  await window.waitForTimeout(250);
+  const pane340 = await measure();
+  await resizeFilePane(window, 220);
+  await app.evaluate(({ BrowserWindow }, original) => {
+    BrowserWindow.getAllWindows()[0]?.setBounds(original);
+  }, bounds);
+  await window.waitForTimeout(250);
+  if (pane220.scroll > pane220.client || pane340.scroll > pane340.client) {
+    throw new Error(
+      `Since-review toolbar overflows at 900 px: file pane 220 scroll ${String(pane220.scroll)} client ${String(pane220.client)}, file pane 340 scroll ${String(pane340.scroll)} client ${String(pane340.client)}`
+    );
+  }
+  console.log(
+    `since-review toolbar fit: pane 220 ${String(pane220.scroll)}/${String(pane220.client)}, pane 340 ${String(pane340.scroll)}/${String(pane340.client)}`
+  );
 }
 
 async function captureNarrowVariant(app, window, name) {

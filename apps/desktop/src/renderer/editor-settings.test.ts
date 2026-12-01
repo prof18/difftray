@@ -208,6 +208,7 @@ describe("updateAppSettingsInput", () => {
       notifyOnDrift: false,
       reviewResetTrigger: "line_count",
       showGeneratedFiles: true,
+      showSinceReview: true,
       themeMode: "dark",
       wrapDiffLines: false
     });
@@ -229,6 +230,7 @@ function appSettings(input: Partial<AppSettingsView>): AppSettingsView {
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,
+    showSinceReview: true,
     themeMode: "system",
     wrapDiffLines: true,
     ...input

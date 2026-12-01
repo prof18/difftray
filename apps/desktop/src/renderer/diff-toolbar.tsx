@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 
 import styles from "./diff-toolbar.module.css";
+import { fileCommentDisabledTitle, type SinceReviewView } from "./since-review.js";
 import { type DiffSideFocus } from "./diffs-renderer.js";
 import { ChangeTypeTile, ReviewStateGlyph } from "./file-state.js";
 import type { DiffViewMode } from "./rendered-view-state.js";
@@ -27,12 +28,14 @@ export function DiffToolbar({
   onCopyCommentsReport,
   onDiffSideFocusChange,
   onOpenEditor,
+  onSinceReviewViewChange,
   onStartFileComment,
   onToggleReviewed,
   onToggleViewMode,
   refName,
   renderedViewAvailable,
   reportCommentCount,
+  sinceReviewView,
   viewMode
 }: {
   readonly commentCount: number;
@@ -45,12 +48,14 @@ export function DiffToolbar({
   readonly onCopyCommentsReport: () => void;
   readonly onDiffSideFocusChange: (sideFocus: DiffSideFocus) => void;
   readonly onOpenEditor: () => void;
+  readonly onSinceReviewViewChange?: (view: SinceReviewView) => void;
   readonly onStartFileComment: () => void;
   readonly onToggleReviewed: () => void;
   readonly onToggleViewMode: () => void;
   readonly refName: string;
   readonly renderedViewAvailable: boolean;
   readonly reportCommentCount: number;
+  readonly sinceReviewView?: SinceReviewView;
   readonly viewMode: DiffViewMode;
 }): React.JSX.Element {
   const parts = splitPath(file.path);
@@ -98,6 +103,41 @@ export function DiffToolbar({
         </div>
       </div>
       <div className={styles.diffActions}>
+        {sinceReviewView ? (
+          <>
+            <div
+              className={styles.diffSideSegmented}
+              role="group"
+              aria-label="Changes shown"
+            >
+              <button
+                aria-label="Full diff"
+                data-active={sinceReviewView === "full"}
+                disabled={disabled}
+                onClick={() => {
+                  onSinceReviewViewChange?.("full");
+                }}
+                type="button"
+              >
+                <span className={styles.sinceLabelLong}>Full diff</span>
+                <span className={styles.sinceLabelShort}>Full</span>
+              </button>
+              <button
+                aria-label="Since review"
+                data-active={sinceReviewView === "since"}
+                disabled={disabled}
+                onClick={() => {
+                  onSinceReviewViewChange?.("since");
+                }}
+                type="button"
+              >
+                <span className={styles.sinceLabelLong}>Since review</span>
+                <span className={styles.sinceLabelShort}>Since</span>
+              </button>
+            </div>
+            <span className={classList(styles.verticalDivider, styles.sinceDivider)} />
+          </>
+        ) : null}
         {showSideFocusControls ? (
           <>
             <div
@@ -148,9 +188,13 @@ export function DiffToolbar({
         <button
           aria-label="Comment on file"
           className={styles.iconButton}
-          disabled={copyDisabled}
+          disabled={copyDisabled || sinceReviewView === "since"}
           onClick={onStartFileComment}
-          title="Comment on the whole file"
+          title={
+            sinceReviewView === "since"
+              ? fileCommentDisabledTitle
+              : "Comment on the whole file"
+          }
           type="button"
         >
           <MessageSquarePlus size={14} strokeWidth={1.4} aria-hidden />

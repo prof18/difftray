@@ -7,6 +7,7 @@ import {
   COMPANION_CAPABILITY_PROJECT_IDENTITY,
   COMPANION_CAPABILITY_PROJECT_SUMMARY_STATE,
   COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE,
+  COMPANION_CAPABILITY_REVIEW_SINCE,
   COMPANION_CAPABILITY_WORKTREE_LABELS,
   COMPANION_PROTOCOL_VERSION,
   type CompanionServerEvent,
@@ -1239,6 +1240,14 @@ function workspaceForCapabilities(
   if (!capabilities.includes(COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES)) {
     delete compatibleWorkspace.fileComments;
     delete compatibleWorkspace.reviewNote;
+  }
+  if (!capabilities.includes(COMPANION_CAPABILITY_REVIEW_SINCE)) {
+    // Shipped phones parse each file with an exact key list.
+    compatibleWorkspace.files = workspace.files.map((file) => {
+      const copy = { ...file } as Record<string, unknown>;
+      delete copy.sinceReviewAvailable;
+      return copy;
+    });
   }
   return compatibleWorkspace as ReviewWorkspaceView;
 }

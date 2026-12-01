@@ -37,6 +37,7 @@ import {
   type DiffsRenderModel,
   type WhitespaceNotice
 } from "./diffs-renderer.js";
+import { sinceReviewParseTimeoutMs } from "../shared/review-diff-model.js";
 import { ReviewCommentAnnotation } from "./review-comment-annotation.js";
 import { ImageDiff } from "./image-diff.js";
 import {
@@ -60,12 +61,14 @@ export function DiffSurface({
   filePath,
   ignoreWhitespace,
   newText,
+  notice,
   oldText,
   loadImage,
   onCancelComment,
   onCommentDraftBodyChange,
   onCommentEditChange,
   onDeleteComment,
+  onReadOnlyParseFailed,
   onRenderModelReady,
   onSaveComment,
   onScrollPositionChange,
@@ -74,6 +77,7 @@ export function DiffSurface({
   patch,
   pendingCommentSave,
   previousPath,
+  readOnly,
   resolvedTheme,
   refObject,
   scrollKey,
@@ -91,12 +95,16 @@ export function DiffSurface({
   readonly filePath: string;
   readonly ignoreWhitespace: boolean;
   readonly newText: string | undefined;
+  /** A status line above the diff, such as the since-review notice. */
+  readonly notice?: string;
   readonly oldText: string | undefined;
   readonly loadImage?: (side: FileImageSide) => Promise<FileImageView | null>;
   readonly onCancelComment: () => void;
   readonly onCommentDraftBodyChange: (body: string) => void;
   readonly onCommentEditChange: (commentId: string, body: string | undefined) => void;
   readonly onDeleteComment: (commentId: string) => void;
+  /** Called when a read-only diff could not be parsed within its time bound. */
+  readonly onReadOnlyParseFailed?: (diffHash: string) => void;
   readonly onRenderModelReady: (filePath: string, parseMs: number) => void;
   readonly onSaveComment: () => Promise<boolean>;
   readonly onScrollPositionChange: (
@@ -108,6 +116,8 @@ export function DiffSurface({
   readonly patch: string;
   readonly pendingCommentSave: CommentSavePending | undefined;
   readonly previousPath: string | undefined;
+  /** No line selection and no comments; the parse is time bounded. */
+  readonly readOnly?: boolean;
   readonly resolvedTheme: "dark" | "light";
   readonly refObject: React.RefObject<HTMLDivElement | null>;
   readonly scrollKey: string;
@@ -122,6 +132,7 @@ export function DiffSurface({
     status === "added" || status === "deleted" || diffSideFocus !== "both"
       ? "single"
       : diffMode;
+  const parseTimeout = readOnly ? { parseTimeoutMs: sinceReviewParseTimeoutMs } : {};
   const [parseState, setParseState] = useState<DiffParseState>(() =>
     createReadyDiffParseState({
       diffHash,
@@ -130,6 +141,7 @@ export function DiffSurface({
       newText,
       oldText,
       parseKey,
+      ...parseTimeout,
       patch,
       previousPath,
       status
@@ -152,11 +164,11 @@ export function DiffSurface({
         resolvedTheme,
         wrapLines
       }),
-      enableLineSelection: true,
+      enableLineSelection: !readOnly,
       lineHoverHighlight: "both" as const,
-      ...selection.options
+      ...(readOnly ? {} : selection.options)
     }),
-    [effectiveDiffMode, resolvedTheme, selection.options, wrapLines]
+    [effectiveDiffMode, readOnly, resolvedTheme, selection.options, wrapLines]
   );
   const {
     diffHash: draftDiffHash,
@@ -202,11 +214,12 @@ export function DiffSurface({
         filePath,
         ...(newText !== undefined ? { newText } : {}),
         ...(oldText !== undefined ? { oldText } : {}),
+        ...(readOnly ? { parseTimeoutMs: sinceReviewParseTimeoutMs } : {}),
         patch,
         ...(previousPath !== undefined ? { previousPath } : {}),
         status
       }));
-  }, [diffHash, filePath, newText, oldText, patch, previousPath, status]);
+  }, [diffHash, filePath, newText, oldText, patch, previousPath, readOnly, status]);
   const whitespaceDisplay = useMemo(
     () =>
       parsedModel === undefined
@@ -243,6 +256,7 @@ export function DiffSurface({
         newText,
         oldText,
         parseKey,
+        ...(readOnly ? { parseTimeoutMs: sinceReviewParseTimeoutMs } : {}),
         patch,
         previousPath,
         status
@@ -259,17 +273,39 @@ export function DiffSurface({
     parseState.status,
     patch,
     previousPath,
+    readOnly,
     status
   ]);
 
   useEffect(() => {
     if (parseState.key === parseKey && parseState.status === "ready") {
       onRenderModelReady(filePath, parseState.parseMs);
+      if (
+        readOnly &&
+        parseState.model.kind === "fallback" &&
+        parseState.model.whitespaceOnly !== true
+      ) {
+        onReadOnlyParseFailed?.(diffHash);
+      }
     }
-  }, [diffHash, filePath, onRenderModelReady, parseKey, parseState, status]);
+  }, [
+    diffHash,
+    filePath,
+    onReadOnlyParseFailed,
+    onRenderModelReady,
+    parseKey,
+    parseState,
+    readOnly,
+    status
+  ]);
 
   return (
     <>
+      {notice ? (
+        <p className={styles.diffWhitespaceNotice} role="status">
+          {notice}
+        </p>
+      ) : null}
       {whitespaceDisplay?.notice ? (
         <p className={styles.diffWhitespaceNotice} role="status">
           {whitespaceNoticeText[whitespaceDisplay.notice]}

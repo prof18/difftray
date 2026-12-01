@@ -107,6 +107,9 @@ declare global {
       input: LoadFileDiffInput
     ) => Promise<ReviewFileDiffContentView | null>;
     readonly loadFileImage: (input: LoadFileImageInput) => Promise<FileImageView | null>;
+    readonly loadReviewedBaseline: (
+      input: LoadReviewedBaselineInput
+    ) => Promise<ReviewedBaselineView | null>;
     readonly loadProject: (
       projectId: string,
       options?: LoadProjectOptions
@@ -306,6 +309,7 @@ declare global {
     readonly notifyOnDrift: boolean;
     readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
     readonly showGeneratedFiles: boolean;
+    readonly showSinceReview: boolean;
     readonly themeMode: ThemeMode;
     readonly wrapDiffLines: boolean;
   };
@@ -491,6 +495,7 @@ declare global {
     readonly previousPath?: string;
     readonly reviewable: boolean;
     readonly reviewed: boolean;
+    readonly sinceReviewAvailable?: true;
     readonly status: "added" | "deleted" | "mode_changed" | "modified" | "renamed";
     readonly visible: boolean;
   };
@@ -533,6 +538,20 @@ declare global {
 
   type FileImageSide = "new" | "old";
   type FileImageStatus = "added" | "deleted" | "mode_changed" | "modified" | "renamed";
+
+  type ReviewedBaselineView = {
+    readonly baseChanged: boolean;
+    readonly reviewedDiffHash: string;
+    readonly text: string;
+  };
+
+  type LoadReviewedBaselineInput = {
+    readonly diffHash: string;
+    readonly expectedReviewTargetId: string;
+    readonly path: string;
+    readonly previousPath?: string;
+    readonly projectId: string;
+  };
 
   type LoadFileImageInput = {
     readonly diffHash: string;
@@ -854,6 +873,7 @@ declare global {
     readonly notifyOnDrift: boolean;
     readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
     readonly showGeneratedFiles: boolean;
+    readonly showSinceReview: boolean;
     readonly themeMode: ThemeMode;
     readonly wrapDiffLines: boolean;
   };

@@ -126,6 +126,7 @@ describe("profile storage bootstrap", { timeout: 30_000 }, () => {
         notifyOnDrift: false,
         reviewResetTrigger: "line_count",
         showGeneratedFiles: true,
+        showSinceReview: true,
         themeMode: "dark",
         wrapDiffLines: false
       });

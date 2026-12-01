@@ -38,6 +38,14 @@ import {
   resolveDiffViewMode,
   type DiffViewMode
 } from "./rendered-view-state.js";
+import {
+  sinceReviewDiff,
+  sinceReviewNotice,
+  sinceReviewOffered,
+  sinceReviewUsable,
+  type SinceReviewView
+} from "./since-review.js";
+import { useReviewedBaseline } from "./use-reviewed-baseline.js";
 import { FileCommentStack } from "./file-comments.js";
 import { OutdatedComments } from "./outdated-comments.js";
 import {
@@ -257,6 +265,8 @@ export function App(): React.JSX.Element {
     useState<CompanionStateView>(defaultCompanionState);
   const [diffMode, setDiffMode] = useState<DiffMode>("split");
   const [diffSideFocus, setDiffSideFocus] = useState<DiffSideFocus>("both");
+  // The since-review cache key whose bounded parse failed; its switch hides.
+  const [sinceFailedKey, setSinceFailedKey] = useState<string>();
   const [error, setError] = useState<string | undefined>();
   const [editorOptions, setEditorOptions] = useState<readonly EditorPresetView[]>([]);
   const [externalDropActive, setExternalDropActive] = useState(false);
@@ -998,6 +1008,54 @@ export function App(): React.JSX.Element {
 
   const selectedFile =
     visibleFiles.find((file) => file.path === selectedPath) ?? visibleFiles[0];
+  const selectedRenderedSource = useMemo(
+    () => renderedViewSourceForFile(selectedFile),
+    [selectedFile]
+  );
+  const selectedRenderedKey =
+    workspace && selectedFile
+      ? renderedViewOverrideKey(workspace.project.id, selectedFile.path)
+      : undefined;
+  const selectedViewMode = resolveDiffViewMode({
+    available: selectedRenderedSource !== null,
+    override: selectedRenderedKey
+      ? renderedViewOverrides.get(selectedRenderedKey)
+      : undefined,
+    renderMatchingFiles: appSettings.renderMatchingFiles
+  });
+  // The rendered view shows the finished document, so it has no since-review diff.
+  const sinceOffered =
+    selectedViewMode !== "rendered" &&
+    selectedFile !== undefined &&
+    sinceReviewOffered(selectedFile);
+  const reviewedBaseline = useReviewedBaseline({
+    diffHash: selectedFile?.diffHash ?? "",
+    enabled: sinceOffered && appSettings.showSinceReview && workspace !== undefined,
+    expectedReviewTargetId: workspace?.reviewTarget.id ?? "",
+    path: selectedFile?.path ?? "",
+    ...(selectedFile?.previousPath ? { previousPath: selectedFile.previousPath } : {}),
+    projectId: workspace?.project.id ?? ""
+  });
+  // Hidden when the read gave null, nothing changed (P10) or the parse failed (P11).
+  const sinceHidden =
+    reviewedBaseline === null ||
+    (reviewedBaseline !== undefined &&
+      selectedFile !== undefined &&
+      (!sinceReviewUsable(selectedFile, reviewedBaseline) ||
+        sinceFailedKey === sinceReviewDiff(selectedFile, reviewedBaseline).diffHash));
+  const sinceReviewView: SinceReviewView | undefined =
+    sinceOffered && !sinceHidden
+      ? appSettings.showSinceReview
+        ? "since"
+        : "full"
+      : undefined;
+  const sinceLoading = sinceReviewView === "since" && reviewedBaseline === undefined;
+  const sinceDiff =
+    sinceReviewView === "since" && reviewedBaseline && selectedFile
+      ? sinceReviewDiff(selectedFile, reviewedBaseline)
+      : undefined;
+  const sinceNotice =
+    sinceDiff && reviewedBaseline ? sinceReviewNotice(reviewedBaseline) : undefined;
 
   useLayoutEffect(() => {
     selectedFilePathRef.current = selectedFile?.path;
@@ -1109,21 +1167,6 @@ export function App(): React.JSX.Element {
       return next;
     });
   };
-  const selectedRenderedSource = useMemo(
-    () => renderedViewSourceForFile(selectedFile),
-    [selectedFile]
-  );
-  const selectedRenderedKey =
-    workspace && selectedFile
-      ? renderedViewOverrideKey(workspace.project.id, selectedFile.path)
-      : undefined;
-  const selectedViewMode = resolveDiffViewMode({
-    available: selectedRenderedSource !== null,
-    override: selectedRenderedKey
-      ? renderedViewOverrides.get(selectedRenderedKey)
-      : undefined,
-    renderMatchingFiles: appSettings.renderMatchingFiles
-  });
   const toggleSelectedViewMode = (): void => {
     if (!selectedRenderedKey || selectedRenderedSource === null) return;
     const next = selectedViewMode === "rendered" ? "diff" : "rendered";
@@ -3765,6 +3808,9 @@ export function App(): React.JSX.Element {
   }
 
   async function saveFileCommentDraft(): Promise<boolean> {
+    if (sinceReviewView === "since") {
+      return false;
+    }
     const commentWorkspace = workspaceRef.current;
     const draft = fileCommentDraft;
     const body = draft?.body.trim() ?? "";
@@ -3976,7 +4022,11 @@ export function App(): React.JSX.Element {
   }
 
   function startComment(selection: CommentSelection): void {
-    if (!selectedFile?.diffLoaded || commentSavePendingRef.current) {
+    if (
+      sinceReviewView === "since" ||
+      !selectedFile?.diffLoaded ||
+      commentSavePendingRef.current
+    ) {
       return;
     }
 
@@ -4550,7 +4600,13 @@ export function App(): React.JSX.Element {
                     onOpenEditor={() => {
                       void openFileInEditor();
                     }}
+                    onSinceReviewViewChange={(view) => {
+                      void persistAppSettings({ showSinceReview: view === "since" });
+                    }}
                     onStartFileComment={() => {
+                      if (sinceReviewView === "since") {
+                        return;
+                      }
                       setFileCommentDraft((draft) =>
                         draft?.path === selectedFile.path &&
                         draft.diffHash === selectedFile.diffHash
@@ -4566,49 +4622,108 @@ export function App(): React.JSX.Element {
                     refName={diffTargetLabel(workspace.reviewTarget)}
                     renderedViewAvailable={selectedRenderedSource !== null}
                     reportCommentCount={reportItemCount(workspace)}
+                    {...(sinceReviewView ? { sinceReviewView } : {})}
                     viewMode={selectedViewMode}
                   />
-                  <OutdatedComments
-                    comments={outdatedSelectedComments}
-                    fileComments={outdatedSelectedFileComments}
-                    key={`outdated:${selectedFile.path}:${selectedFile.diffHash}`}
-                    onDelete={(kind, commentId) => {
-                      if (kind === "file_comment") {
-                        void deleteFileComment(commentId);
-                      } else {
+                  {sinceReviewView === "since" ? null : (
+                    <>
+                      <OutdatedComments
+                        comments={outdatedSelectedComments}
+                        fileComments={outdatedSelectedFileComments}
+                        key={`outdated:${selectedFile.path}:${selectedFile.diffHash}`}
+                        onDelete={(kind, commentId) => {
+                          if (kind === "file_comment") {
+                            void deleteFileComment(commentId);
+                          } else {
+                            void deleteComment(commentId);
+                          }
+                        }}
+                      />
+                      <FileCommentStack
+                        comments={anchoredSelectedFileComments}
+                        draft={
+                          fileCommentDraft?.path === selectedFile.path &&
+                          fileCommentDraft.diffHash === selectedFile.diffHash
+                            ? fileCommentDraft
+                            : undefined
+                        }
+                        key={`${selectedFile.path}:${selectedFile.diffHash}`}
+                        onCancelDraft={() => {
+                          setFileCommentDraft(undefined);
+                        }}
+                        onDelete={(commentId) => {
+                          void deleteFileComment(commentId);
+                        }}
+                        onDraftBodyChange={(body) => {
+                          setFileCommentDraft((draft) =>
+                            draft ? { ...draft, body } : draft
+                          );
+                        }}
+                        onSaveDraft={() => {
+                          void saveFileCommentDraft();
+                        }}
+                        onUpdate={updateFileComment}
+                        pending={fileCommentPending}
+                      />
+                    </>
+                  )}
+                  {sinceLoading ? (
+                    <DiffLoadingState filePath={selectedFile.path} status="deferred" />
+                  ) : sinceDiff ? (
+                    <DiffSurface
+                      commentDraft={undefined}
+                      commentEdits={commentEdits}
+                      comments={[]}
+                      diffHash={sinceDiff.diffHash}
+                      diffMode={diffMode}
+                      diffSideFocus={selectedDiffSideFocus}
+                      filePath={selectedFile.path}
+                      ignoreWhitespace={appSettings.hideWhitespaceOnlyChanges}
+                      key={`${selectedDiffScrollKey ?? selectedFile.diffHash}:since`}
+                      newText={sinceDiff.newText}
+                      {...(sinceNotice ? { notice: sinceNotice } : {})}
+                      oldText={sinceDiff.oldText}
+                      patch={sinceDiff.patch}
+                      pendingCommentSave={commentSavePending}
+                      previousPath={undefined}
+                      readOnly
+                      resolvedTheme={resolvedTheme}
+                      status={sinceDiff.status}
+                      visiblePendingCommentSave={visibleCommentSavePending}
+                      onCancelComment={() => {
+                        setCommentDraft(undefined);
+                      }}
+                      onCommentDraftBodyChange={(body) => {
+                        setCommentDraft((draft) => (draft ? { ...draft, body } : draft));
+                      }}
+                      onDeleteComment={(commentId) => {
                         void deleteComment(commentId);
+                      }}
+                      onCommentEditChange={updateCommentEdit}
+                      onReadOnlyParseFailed={setSinceFailedKey}
+                      onRenderModelReady={handleDiffRenderModelReady}
+                      onSaveComment={() => {
+                        return saveCommentDraft();
+                      }}
+                      refObject={diffSurfaceRef}
+                      onScrollPositionChange={rememberDiffScrollPosition}
+                      onStartComment={startComment}
+                      onUpdateComment={(commentId, body) => {
+                        return updateComment(commentId, body);
+                      }}
+                      scrollKey={`${selectedDiffScrollKey ?? ""}:since`}
+                      scrollPosition={
+                        selectedDiffScrollKey
+                          ? diffScrollPositionsRef.current.get(
+                              `${selectedDiffScrollKey}:since`
+                            )
+                          : undefined
                       }
-                    }}
-                  />
-                  <FileCommentStack
-                    comments={anchoredSelectedFileComments}
-                    draft={
-                      fileCommentDraft?.path === selectedFile.path &&
-                      fileCommentDraft.diffHash === selectedFile.diffHash
-                        ? fileCommentDraft
-                        : undefined
-                    }
-                    key={`${selectedFile.path}:${selectedFile.diffHash}`}
-                    onCancelDraft={() => {
-                      setFileCommentDraft(undefined);
-                    }}
-                    onDelete={(commentId) => {
-                      void deleteFileComment(commentId);
-                    }}
-                    onDraftBodyChange={(body) => {
-                      setFileCommentDraft((draft) =>
-                        draft ? { ...draft, body } : draft
-                      );
-                    }}
-                    onSaveDraft={() => {
-                      void saveFileCommentDraft();
-                    }}
-                    onUpdate={updateFileComment}
-                    pending={fileCommentPending}
-                  />
-                  {selectedFile.patch &&
-                  selectedViewMode === "rendered" &&
-                  selectedRenderedSource !== null ? (
+                      wrapLines={appSettings.wrapDiffLines}
+                    />
+                  ) : selectedFile.patch &&
+                    selectedViewMode === "rendered" &&
+                    selectedRenderedSource !== null ? (
                     <Suspense fallback={null} key={selectedFile.path}>
                       <RenderedPane
                         filePath={selectedFile.path}

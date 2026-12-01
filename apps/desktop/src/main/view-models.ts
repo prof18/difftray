@@ -112,6 +112,7 @@ export type AppSettingsView = {
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;
+  readonly showSinceReview: boolean;
   readonly themeMode: ThemeMode;
   readonly wrapDiffLines: boolean;
 };
@@ -147,6 +148,7 @@ export function appSettingsView(settings: AppSettingsRecord): AppSettingsView {
     notifyOnDrift: settings.notifyOnDrift,
     reviewResetTrigger: settings.reviewResetTrigger,
     showGeneratedFiles: settings.showGeneratedFiles,
+    showSinceReview: settings.showSinceReview,
     themeMode: settings.themeMode,
     wrapDiffLines: settings.wrapDiffLines
   };
@@ -336,6 +338,7 @@ export function reviewFileView(
     ...(file.state.diff.oldPath ? { previousPath: file.state.diff.oldPath } : {}),
     reviewable: file.state.reviewable,
     reviewed: file.state.reviewed,
+    ...(file.sinceReviewAvailable ? { sinceReviewAvailable: true as const } : {}),
     status: file.state.diff.status,
     visible: file.state.visible
   };

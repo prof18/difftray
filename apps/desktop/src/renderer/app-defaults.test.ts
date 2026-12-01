@@ -24,6 +24,7 @@ describe("app defaults", () => {
       notifyOnDrift: true,
       reviewResetTrigger: "diff_content",
       showGeneratedFiles: false,
+      showSinceReview: true,
       themeMode: "system",
       wrapDiffLines: true
     });

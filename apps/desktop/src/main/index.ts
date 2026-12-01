@@ -42,7 +42,11 @@ import {
   captureNoteExcerpt
 } from "./feedback-excerpt-capture.js";
 import { KeyedSerialQueue } from "./keyed-serial-queue.js";
-import { captureReviewBaseline, isBaselineEligible } from "./review-baseline.js";
+import {
+  captureReviewBaseline,
+  isBaselineEligible,
+  loadReviewedBaseline
+} from "./review-baseline.js";
 import {
   invalidatedAfterUnmark,
   reviewMarkLineageFields,
@@ -90,6 +94,7 @@ import {
   FileImageResponse,
   FileImageSide,
   MarkReviewedBody as CompanionMarkReviewedBody,
+  ReviewedBaselineView,
   UpdateCommentBody as CompanionUpdateCommentBody,
   WorkspaceSummary,
   type OpenRepositoriesBody,
@@ -840,6 +845,7 @@ handleTrusted(
     const editorArgList = readOptionalStringArrayProperty(input, "editorArgList");
     const themeMode = readEnumProperty(input, "themeMode", ["dark", "light", "system"]);
     const wrapDiffLines = readBooleanProperty(input, "wrapDiffLines");
+    const showSinceReview = readBooleanProperty(input, "showSinceReview");
     const settings: AppSettingsRecord = {
       autoCollapseHunksOver,
       companionEnabled,
@@ -858,6 +864,7 @@ handleTrusted(
       notifyOnDrift,
       reviewResetTrigger,
       showGeneratedFiles,
+      showSinceReview,
       themeMode,
       wrapDiffLines
     };
@@ -1704,6 +1711,27 @@ handleTrusted(
     const diff = await loadProjectFileDiffForCompanion(projectId, pathName);
 
     return displayedFileDiffContent(diff, expectedReviewTargetId);
+  }
+);
+handleTrusted(
+  "files:loadReviewedBaseline",
+  async (
+    _event: IpcMainInvokeEvent,
+    input: unknown
+  ): Promise<ReviewedBaselineView | null> => {
+    const projectId = readStringProperty(input, "projectId");
+    const pathName = readStringProperty(input, "path");
+    const expectedReviewTargetId = readStringProperty(input, "expectedReviewTargetId");
+    const diffHash = readStringProperty(input, "diffHash");
+    const previousPath = readOptionalStringProperty(input, "previousPath");
+
+    return loadProjectReviewedBaseline(
+      projectId,
+      pathName,
+      previousPath,
+      expectedReviewTargetId,
+      diffHash
+    );
   }
 );
 handleTrusted(
@@ -4356,6 +4384,37 @@ async function showFileInFinder(
     showItemInFolder: (absoluteFilePath) => {
       shell.showItemInFolder(absoluteFilePath);
     }
+  });
+}
+
+// The saved text of a file while the caller's target and full-diff hash are current.
+async function loadProjectReviewedBaseline(
+  projectId: string,
+  pathName: string,
+  previousPath: string | undefined,
+  expectedReviewTargetId: string,
+  expectedDiffHash: string
+): Promise<ReviewedBaselineView | null> {
+  const project = getStorage().getProject(projectId);
+
+  if (!project) {
+    return null;
+  }
+
+  const reviewTarget = await loadCurrentProjectReviewTarget(project);
+
+  return loadReviewedBaseline({
+    currentFile: () =>
+      loadCurrentReviewFile(project, reviewTarget, pathName, previousPath),
+    expectedDiffHash,
+    expectedReviewTargetId,
+    git: { readBlobIdAtRef },
+    path: pathName,
+    ...(previousPath ? { previousPath } : {}),
+    repoPath: project.path,
+    reviewTarget,
+    reviewTargetId: createReviewTargetId(reviewTarget),
+    storage: getStorage()
   });
 }
 

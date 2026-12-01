@@ -1,14 +1,21 @@
-import type { ReviewTarget } from "@difftray/core";
+import {
+  createReviewLineageId,
+  createReviewTargetId,
+  type ReviewTarget
+} from "@difftray/core";
 import { maxTextSnapshotBytes } from "@difftray/git";
-import { describe, expect, it, vi } from "vitest";
+import { openStorage, type DifftrayStorage } from "@difftray/storage";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   baselineRefs,
   baselineStaleBefore,
   captureReviewBaseline,
   isBaselineEligible,
+  loadReviewedBaseline,
   type BaselineGit
 } from "./review-baseline.js";
+import { reviewTargetRecord } from "./view-models.js";
 
 const workingTree = {
   headRefName: "main",
@@ -205,5 +212,179 @@ describe("baselineStaleBefore", () => {
     expect(baselineStaleBefore("2026-12-31T00:00:00.000Z")).toBe(
       "2026-12-01T00:00:00.000Z"
     );
+  });
+});
+
+describe("loadReviewedBaseline", () => {
+  const stores: DifftrayStorage[] = [];
+  afterEach(() => {
+    for (const store of stores.splice(0)) store.close();
+  });
+
+  const rebased = {
+    ...branch,
+    baseSha: "7777777777777777777777777777777777777777",
+    headSha: "8888888888888888888888888888888888888888",
+    mergeBaseSha: "9999999999999999999999999999999999999999"
+  } satisfies ReviewTarget;
+  const amended = {
+    ...commit,
+    commitSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    commitShortSha: "aaaaaaa",
+    headSha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+  } satisfies ReviewTarget;
+  const branchId = createReviewTargetId(branch);
+
+  function seeded(): DifftrayStorage {
+    const storage = openStorage(":memory:");
+    stores.push(storage);
+    storage.upsertProject({ id: "project-a", name: "Project A", path: "/repo" });
+    for (const target of [branch, rebased, commit, amended]) {
+      storage.upsertReviewTarget(
+        reviewTargetRecord(createReviewTargetId(target), target)
+      );
+    }
+    return storage;
+  }
+
+  function mark(
+    storage: DifftrayStorage,
+    target: ReviewTarget,
+    oldBlobId: string | null,
+    text = "reviewed\n"
+  ): void {
+    const lineageId = createReviewLineageId(target);
+    storage.verifyAndMarkReviewed({
+      baseline: { oldBlobId, text },
+      currentDiffHash: "hash-0",
+      displayedDiffHash: "hash-0",
+      ...(lineageId ? { lineageId } : {}),
+      path: "a.txt",
+      projectId: "project-a",
+      reviewTargetId: createReviewTargetId(target)
+    });
+  }
+
+  function load(
+    storage: DifftrayStorage,
+    overrides: Partial<Parameters<typeof loadReviewedBaseline>[0]> = {}
+  ) {
+    const readBlobIdAtRef = vi.fn<BaselineGit["readBlobIdAtRef"]>(async () => "blob-1");
+    const currentFile = vi.fn(async () => ({
+      baselineEligible: true,
+      diffHash: "hash-1"
+    }));
+    const result = loadReviewedBaseline({
+      currentFile,
+      expectedDiffHash: "hash-1",
+      expectedReviewTargetId: branchId,
+      git: { readBlobIdAtRef },
+      path: "a.txt",
+      repoPath: "/repo",
+      reviewTarget: branch,
+      reviewTargetId: branchId,
+      storage,
+      ...overrides
+    });
+    return { currentFile, readBlobIdAtRef, result };
+  }
+
+  it("reports whether the old side changed since the review", async () => {
+    const storage = seeded();
+    mark(storage, branch, "blob-1");
+
+    await expect(load(storage).result).resolves.toEqual({
+      baseChanged: false,
+      reviewedDiffHash: "hash-0",
+      text: "reviewed\n"
+    });
+    const changed = load(storage, {
+      git: { readBlobIdAtRef: async () => "blob-2" }
+    });
+    await expect(changed.result).resolves.toMatchObject({ baseChanged: true });
+  });
+
+  it("treats a missing old side at both times as unchanged", async () => {
+    const storage = seeded();
+    mark(storage, branch, null);
+
+    await expect(
+      load(storage, { git: { readBlobIdAtRef: async () => null } }).result
+    ).resolves.toMatchObject({ baseChanged: false });
+  });
+
+  it("reads the old blob at the target's old ref and the previous path", async () => {
+    const storage = seeded();
+    mark(storage, branch, "blob-1");
+
+    const { readBlobIdAtRef, result } = load(storage, { previousPath: "old.txt" });
+    await result;
+
+    expect(readBlobIdAtRef).toHaveBeenCalledWith("/repo", branch.mergeBaseSha, "old.txt");
+  });
+
+  it("returns null without a saved text", async () => {
+    await expect(load(seeded()).result).resolves.toBeNull();
+  });
+
+  it("returns the text a carried mark moved to a commit target", async () => {
+    const storage = seeded();
+    mark(storage, commit, null);
+    storage.moveReviewMarks({
+      fromReviewTargetId: createReviewTargetId(commit),
+      movedAt: "2026-12-01T00:00:00.000Z",
+      moves: [
+        { fromReviewedDiffHash: "hash-0", path: "a.txt", reviewedDiffHash: "hash-0" }
+      ],
+      projectId: "project-a",
+      toReviewTargetId: createReviewTargetId(amended)
+    });
+
+    await expect(
+      load(storage, {
+        expectedReviewTargetId: createReviewTargetId(amended),
+        reviewTarget: amended,
+        reviewTargetId: createReviewTargetId(amended)
+      }).result
+    ).resolves.toMatchObject({ text: "reviewed\n" });
+  });
+
+  it("returns null for another target than the client shows, before any read", async () => {
+    const storage = seeded();
+    mark(storage, branch, "blob-1");
+
+    const other = load(storage, { expectedReviewTargetId: "other-target" });
+    await expect(other.result).resolves.toBeNull();
+    expect(other.currentFile).not.toHaveBeenCalled();
+    expect(other.readBlobIdAtRef).not.toHaveBeenCalled();
+  });
+
+  it("returns null when the file left the diff, changed or is not eligible", async () => {
+    const storage = seeded();
+    mark(storage, branch, "blob-1");
+
+    for (const current of [
+      null,
+      { baselineEligible: true, diffHash: "hash-2" },
+      { baselineEligible: false, diffHash: "hash-1" }
+    ]) {
+      const attempt = load(storage, { currentFile: async () => current });
+      await expect(attempt.result).resolves.toBeNull();
+      expect(attempt.readBlobIdAtRef).not.toHaveBeenCalled();
+    }
+  });
+
+  it("falls back to the text saved under another target of the lineage", async () => {
+    const storage = seeded();
+    mark(storage, branch, "blob-1", "lineage text\n");
+    const rebasedId = createReviewTargetId(rebased);
+
+    await expect(
+      load(storage, {
+        expectedReviewTargetId: rebasedId,
+        reviewTarget: rebased,
+        reviewTargetId: rebasedId
+      }).result
+    ).resolves.toMatchObject({ text: "lineage text\n" });
   });
 });

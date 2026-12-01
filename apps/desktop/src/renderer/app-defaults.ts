@@ -14,6 +14,7 @@ export const defaultAppSettings: AppSettingsView = {
   notifyOnDrift: true,
   reviewResetTrigger: "diff_content",
   showGeneratedFiles: false,
+  showSinceReview: true,
   themeMode: "system",
   wrapDiffLines: true
 };

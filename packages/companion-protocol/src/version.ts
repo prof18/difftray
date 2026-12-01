@@ -6,4 +6,5 @@ export const COMPANION_CAPABILITY_REPOSITORY_SCAN_STATE = "repository-scan-state
 export const COMPANION_CAPABILITY_FILE_COMMENTS_REVIEW_NOTES =
   "file-comments-review-notes-v1";
 export const COMPANION_CAPABILITY_WORKTREE_LABELS = "worktree-labels-v1";
+export const COMPANION_CAPABILITY_REVIEW_SINCE = "review-since-v1";
 export const ATTRIBUTION_CAPABILITY = "feedback-attribution-v1";

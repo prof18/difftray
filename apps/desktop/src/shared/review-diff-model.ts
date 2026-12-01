@@ -2,7 +2,8 @@ import {
   parseDiffFromFile,
   processFile,
   type FileContents,
-  type FileDiffMetadata
+  type FileDiffMetadata,
+  type ParseDiffOptions
 } from "@pierre/diffs";
 import type { FileDiffStatus } from "@difftray/core";
 
@@ -13,10 +14,15 @@ export type CreateDiffsRenderModelInput = {
   readonly ignoreWhitespace?: boolean;
   readonly newText?: string;
   readonly oldText?: string;
+  /** Milliseconds before the line diff gives up; the model is then the fallback. */
+  readonly parseTimeoutMs?: number;
   readonly patch: string;
   readonly previousPath?: string;
   readonly status: FileDiffStatus;
 };
+
+/** The bound of the since-review parse; the full diff stays unbounded. */
+export const sinceReviewParseTimeoutMs = 1000;
 
 export type DiffsRenderModel =
   | {
@@ -90,12 +96,18 @@ function createFullSnapshotModel(
 
   const ignoreWhitespace = input.ignoreWhitespace === true;
   try {
-    const fileDiff = parseDiffFromFile(
-      oldFile,
-      newFile,
-      ignoreWhitespace ? { ignoreWhitespace: true } : undefined,
-      true
-    );
+    // The diff package accepts timeout and returns no patch when it is hit, which
+    // makes parseDiffFromFile throw; ParseDiffOptions does not list the key.
+    const options =
+      ignoreWhitespace || input.parseTimeoutMs !== undefined
+        ? ({
+            ...(ignoreWhitespace ? { ignoreWhitespace: true } : {}),
+            ...(input.parseTimeoutMs !== undefined
+              ? { timeout: input.parseTimeoutMs }
+              : {})
+          } as ParseDiffOptions)
+        : undefined;
+    const fileDiff = parseDiffFromFile(oldFile, newFile, options, true);
     if (
       ignoreWhitespace &&
       fileDiff.hunks.length === 0 &&

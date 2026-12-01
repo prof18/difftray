@@ -73,12 +73,14 @@ describe("settings views", () => {
         notifyOnDrift: false,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: true,
+        showSinceReview: false,
         themeMode: "dark",
         wrapDiffLines: false
       })
     ).toMatchObject({
       renderMatchingFiles: true,
       companionEnabled: true,
+      showSinceReview: false,
       companionPort: 48627,
       editorArgList: ["-b", "com.microsoft.VSCode", "{path}"],
       editorArgs: "-b com.microsoft.VSCode {path}",
@@ -101,6 +103,7 @@ describe("settings views", () => {
         notifyOnDrift: false,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: true,
+        showSinceReview: true,
         themeMode: "dark",
         wrapDiffLines: false
       })
@@ -368,6 +371,15 @@ describe("diff and review file views", () => {
         ].join("\n")
       )
     ).toEqual({ additions: 2, deletions: 1 });
+  });
+
+  it("copies the since-review flag only when it is set", () => {
+    const file = reviewFileStateWithSummary();
+
+    expect(reviewFileView({ ...file, sinceReviewAvailable: true })).toMatchObject({
+      sinceReviewAvailable: true
+    });
+    expect(reviewFileView(file)).not.toHaveProperty("sinceReviewAvailable");
   });
 
   it("hydrates review file views with detailed text diffs when available", () => {

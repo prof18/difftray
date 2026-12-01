@@ -89,6 +89,7 @@ export function updateAppSettingsInput(
     notifyOnDrift: appSettings.notifyOnDrift,
     reviewResetTrigger: appSettings.reviewResetTrigger,
     showGeneratedFiles: appSettings.showGeneratedFiles,
+    showSinceReview: appSettings.showSinceReview,
     themeMode: appSettings.themeMode,
     wrapDiffLines: appSettings.wrapDiffLines
   };
