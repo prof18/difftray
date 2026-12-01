@@ -1,0 +1,108 @@
+.rendered-view {
+  color: var(--rendered-view-fg);
+  font-family: var(--rendered-view-font);
+  font-size: 15px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.rendered-view--markdown {
+  padding: 4px 16px 24px 0;
+}
+.rendered-view__block {
+  border-left: 3px solid transparent;
+  padding: 1px 0 1px 13px;
+}
+.rendered-view__block[data-change="added"] {
+  border-left-color: var(--rendered-view-added);
+}
+.rendered-view__block > :first-child {
+  margin-top: 0.55em;
+}
+.rendered-view__block > :last-child {
+  margin-bottom: 0.55em;
+}
+.rendered-view__block--list-item > ul,
+.rendered-view__block--list-item > ol {
+  margin: 0;
+  padding-left: 1.4em;
+}
+.rendered-view h1 {
+  font-size: 1.5em;
+  line-height: 1.25;
+}
+.rendered-view h2 {
+  font-size: 1.3em;
+  line-height: 1.3;
+}
+.rendered-view h3 {
+  font-size: 1.12em;
+}
+.rendered-view h4,
+.rendered-view h5,
+.rendered-view h6 {
+  font-size: 1em;
+}
+.rendered-view code,
+.rendered-view pre {
+  background: var(--rendered-view-code-bg);
+  border-radius: 4px;
+  font-family: var(--rendered-view-mono);
+  font-size: 0.88em;
+}
+.rendered-view code {
+  padding: 0.1em 0.3em;
+}
+.rendered-view pre {
+  overflow-x: auto;
+  padding: 10px 12px;
+}
+.rendered-view pre code {
+  background: none;
+  padding: 0;
+}
+.rendered-view blockquote {
+  border-left: 3px solid var(--rendered-view-border);
+  color: var(--rendered-view-muted);
+  margin-left: 0;
+  padding-left: 12px;
+}
+.rendered-view hr {
+  border: 0;
+  border-top: 1px solid var(--rendered-view-border);
+}
+.rendered-view table {
+  border-collapse: collapse;
+  display: block;
+  overflow-x: auto;
+}
+.rendered-view th,
+.rendered-view td {
+  border: 1px solid var(--rendered-view-border);
+  padding: 4px 8px;
+  text-align: left;
+}
+.rendered-view [data-align="center"] {
+  text-align: center;
+}
+.rendered-view [data-align="right"] {
+  text-align: right;
+}
+.rendered-view__link {
+  color: var(--rendered-view-accent);
+  text-decoration: underline;
+}
+.rendered-view__block--removed {
+  background: color-mix(in srgb, var(--rendered-view-removed), transparent 90%);
+  border-left-color: var(--rendered-view-removed);
+}
+.rendered-view__image-alt,
+.rendered-view__footnote {
+  color: var(--rendered-view-muted);
+}
+.rendered-view__frame {
+  background: #fff;
+  border: 0;
+  display: block;
+  height: 100%;
+  width: 100%;
+}
