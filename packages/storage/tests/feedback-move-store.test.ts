@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DatabaseSync } from "node:sqlite";
 
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   openStorage,
@@ -43,6 +43,7 @@ const destinationTarget = {
 const temporaryDirectories: string[] = [];
 
 afterEach(() => {
+  vi.useRealTimers();
   for (const directory of temporaryDirectories.splice(0)) {
     rmSync(directory, { force: true, recursive: true });
   }
@@ -1537,6 +1538,280 @@ describe("feedback revision on moves", () => {
       db.exec("update review_notes set scope_id = 'scope-z' where scope_id = 'scope-a'");
     });
     expect(feedbackRevision(filename)).toBe(before + 1);
+    storage.close();
+  });
+});
+
+describe("review baselines follow moved marks", () => {
+  function markWithBaseline(
+    storage: DifftrayStorage,
+    input: {
+      readonly hash: string;
+      readonly path?: string;
+      readonly reviewTargetId: string;
+      readonly text: string;
+    }
+  ): void {
+    expect(
+      storage.verifyAndMarkReviewed({
+        baseline: { oldBlobId: "blob-old", text: input.text },
+        currentDiffHash: input.hash,
+        displayedDiffHash: input.hash,
+        path: input.path ?? "a.txt",
+        projectId: project.id,
+        reviewTargetId: input.reviewTargetId
+      })
+    ).toEqual({ marked: true });
+  }
+
+  function carry(
+    storage: DifftrayStorage,
+    marks: readonly {
+      readonly fromReviewedDiffHash: string;
+      readonly path: string;
+      readonly reviewedDiffHash: string;
+    }[]
+  ): boolean {
+    return storage.applyCommitCarry({
+      comments: [],
+      fileComments: [],
+      fromReviewTargetId: sourceTarget.id,
+      marks,
+      movedAt,
+      projectId: project.id,
+      rewrittenToSha: newCommit,
+      toReviewTargetId: destinationTarget.id
+    });
+  }
+
+  function baselineOf(storage: DifftrayStorage, reviewTargetId: string, path = "a.txt") {
+    return storage.findReviewBaseline({ path, reviewTargetId });
+  }
+
+  it("moves the saved text with the mark and gives it the new hash", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "reviewed\n"
+    });
+
+    expect(
+      carry(storage, [
+        { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+      ])
+    ).toBe(true);
+
+    expect(baselineOf(storage, sourceTarget.id)).toBeNull();
+    expect(baselineOf(storage, destinationTarget.id)).toEqual({
+      oldBlobId: "blob-old",
+      reviewedDiffHash: "hash-new",
+      text: "reviewed\n"
+    });
+    storage.close();
+  });
+
+  it("keeps the hash of a mark that did not keep its reviewed state", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "reviewed\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-old" }
+    ]);
+
+    expect(baselineOf(storage, destinationTarget.id)).toMatchObject({
+      reviewedDiffHash: "hash-old",
+      text: "reviewed\n"
+    });
+    storage.close();
+  });
+
+  it("deletes the source text when the mark merges into the destination's mark", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "source\n"
+    });
+    markWithBaseline(storage, {
+      hash: "hash-new",
+      reviewTargetId: destinationTarget.id,
+      text: "destination\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+    ]);
+
+    expect(baselineOf(storage, sourceTarget.id)).toBeNull();
+    expect(baselineOf(storage, destinationTarget.id)).toMatchObject({
+      text: "destination\n"
+    });
+    storage.close();
+  });
+
+  it("replaces an older destination text with the moved one", () => {
+    const { storage } = openSeeded();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-20T10:00:00.000Z"));
+    markWithBaseline(storage, {
+      hash: "hash-destination",
+      reviewTargetId: destinationTarget.id,
+      text: "destination\n"
+    });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "source\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+    ]);
+
+    expect(baselineOf(storage, sourceTarget.id)).toBeNull();
+    expect(baselineOf(storage, destinationTarget.id)).toEqual({
+      oldBlobId: "blob-old",
+      reviewedDiffHash: "hash-new",
+      text: "source\n"
+    });
+    storage.close();
+  });
+
+  it("keeps a newer destination text and deletes the moved one", () => {
+    const { storage } = openSeeded();
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2026-11-20T10:00:00.000Z"));
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "source\n"
+    });
+    vi.setSystemTime(new Date("2026-11-21T10:00:00.000Z"));
+    markWithBaseline(storage, {
+      hash: "hash-destination",
+      reviewTargetId: destinationTarget.id,
+      text: "destination\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+    ]);
+
+    expect(baselineOf(storage, sourceTarget.id)).toBeNull();
+    expect(baselineOf(storage, destinationTarget.id)).toEqual({
+      oldBlobId: "blob-old",
+      reviewedDiffHash: "hash-destination",
+      text: "destination\n"
+    });
+    storage.close();
+  });
+
+  it("leaves the text of another path under the source target", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "a\n"
+    });
+    markWithBaseline(storage, {
+      hash: "hash-b",
+      path: "b.txt",
+      reviewTargetId: sourceTarget.id,
+      text: "b\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+    ]);
+
+    expect(baselineOf(storage, sourceTarget.id, "b.txt")).toMatchObject({ text: "b\n" });
+    storage.close();
+  });
+
+  it("gives the text the new hash when a mark moves inside one target", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "reviewed\n"
+    });
+
+    storage.moveReviewMarks({
+      fromReviewTargetId: sourceTarget.id,
+      movedAt,
+      moves: [
+        { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+      ],
+      projectId: project.id,
+      toReviewTargetId: sourceTarget.id
+    });
+
+    expect(baselineOf(storage, sourceTarget.id)).toEqual({
+      oldBlobId: "blob-old",
+      reviewedDiffHash: "hash-new",
+      text: "reviewed\n"
+    });
+    storage.close();
+  });
+
+  it("never writes the saved text into the move log", () => {
+    const { filename, storage } = openSeeded();
+    const text = "SINCE_REVIEW_MOVE_LOG_TEXT\n";
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text
+    });
+    markWithBaseline(storage, {
+      hash: "hash-b",
+      path: "b.txt",
+      reviewTargetId: sourceTarget.id,
+      text
+    });
+    markWithBaseline(storage, {
+      hash: "hash-b-new",
+      path: "b.txt",
+      reviewTargetId: destinationTarget.id,
+      text: "destination\n"
+    });
+
+    carry(storage, [
+      { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" },
+      { fromReviewedDiffHash: "hash-b", path: "b.txt", reviewedDiffHash: "hash-b-new" }
+    ]);
+
+    const rows = moveLogRows(filename);
+    expect(rows).toHaveLength(2);
+    expect(JSON.stringify(rows)).not.toContain("SINCE_REVIEW_MOVE_LOG_TEXT");
+    storage.close();
+  });
+
+  it("leaves the source text in place when the carry is refused", () => {
+    const { storage } = openSeeded();
+    markWithBaseline(storage, {
+      hash: "hash-old",
+      reviewTargetId: sourceTarget.id,
+      text: "reviewed\n"
+    });
+    storage.setReviewTargetRewrittenTo(sourceTarget.id, "c".repeat(40));
+
+    expect(
+      carry(storage, [
+        { fromReviewedDiffHash: "hash-old", path: "a.txt", reviewedDiffHash: "hash-new" }
+      ])
+    ).toBe(false);
+
+    expect(baselineOf(storage, sourceTarget.id)).toMatchObject({
+      reviewedDiffHash: "hash-old",
+      text: "reviewed\n"
+    });
+    expect(baselineOf(storage, destinationTarget.id)).toBeNull();
     storage.close();
   });
 });

@@ -95,10 +95,12 @@ async function writeSanitizedProfileCopy(
     try {
       sanitized.exec("PRAGMA foreign_keys = ON");
       runMigrations(sanitized);
+      sanitized.exec("PRAGMA secure_delete = ON");
 
       sanitized.exec("BEGIN IMMEDIATE");
       try {
         sanitized.exec("DELETE FROM companion_devices");
+        sanitized.exec("DELETE FROM review_baselines");
         const deleteSetting = sanitized.prepare("DELETE FROM app_settings WHERE key = ?");
         for (const key of isolatedCompanionSettingKeys) {
           deleteSetting.run(key);
@@ -108,6 +110,7 @@ async function writeSanitizedProfileCopy(
         sanitized.exec("ROLLBACK");
         throw error;
       }
+      sanitized.exec("VACUUM");
     } finally {
       sanitized.close();
     }

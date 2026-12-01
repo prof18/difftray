@@ -107,6 +107,23 @@ import {
 } from "./review-store.js";
 import { runMigrations } from "./schema.js";
 import {
+  deleteReviewBaseline,
+  deleteUnmarkedReviewBaselines,
+  findReviewBaseline,
+  reconcileReviewBaselines,
+  saveReviewBaseline,
+  type FindReviewBaselineInput,
+  type ReconcileReviewBaselinesInput,
+  type ReviewBaselineCapture,
+  type ReviewBaselineRecord
+} from "./review-baseline-store.js";
+export type {
+  FindReviewBaselineInput,
+  ReconcileReviewBaselinesInput,
+  ReviewBaselineCapture,
+  ReviewBaselineRecord
+} from "./review-baseline-store.js";
+import {
   applyCommitCarry,
   findCommitReviewTarget,
   followProjectCommitRef,
@@ -252,6 +269,7 @@ export type {
 } from "./learn-history-store.js";
 
 export type VerifyAndMarkReviewedInput = {
+  readonly baseline?: ReviewBaselineCapture;
   readonly contentFingerprint?: string;
   readonly currentDiffHash: string;
   readonly displayedDiffHash: string;
@@ -324,6 +342,9 @@ export type DifftrayStorage = {
   readonly findCompanionDeviceByPublicKey: (
     publicKey: string
   ) => CompanionDeviceRecord | null;
+  readonly findReviewBaseline: (
+    input: FindReviewBaselineInput
+  ) => ReviewBaselineRecord | null;
   readonly getAppSettings: () => AppSettingsRecord;
   readonly getCompanionServerKeyPair: () => CompanionServerKeyPairRecord | null;
   readonly getProject: (id: string) => StoredProjectRecord | null;
@@ -408,6 +429,9 @@ export type DifftrayStorage = {
     writtenBefore: string
   ) => void;
   readonly listReviewMarks: (reviewTargetId: string) => readonly ReviewMarkRecord[];
+  readonly reconcileReviewBaselines: (
+    input: ReconcileReviewBaselinesInput
+  ) => ReadonlySet<string>;
   readonly listWorktreeLabels: (
     worktreePaths: readonly string[]
   ) => readonly WorktreeLabelRecord[];
@@ -513,6 +537,7 @@ export function openStorage(filename: string): DifftrayStorage {
     deleteReviewNote: (scopeId) => deleteReviewNote(db, scopeId),
     findCompanionDeviceByPublicKey: (publicKey) =>
       findCompanionDeviceByPublicKey(db, publicKey),
+    findReviewBaseline: (input) => findReviewBaseline(db, input),
     getAppSettings: () => getAppSettings(db),
     getCompanionServerKeyPair: () => getCompanionServerKeyPair(db),
     getProject: (id) => getProject(db, "id", id),
@@ -589,6 +614,7 @@ export function openStorage(filename: string): DifftrayStorage {
     deleteLineageReviewMarks: (lineageId, paths, keepReviewTargetId, writtenBefore) =>
       deleteLineageReviewMarks(db, lineageId, paths, keepReviewTargetId, writtenBefore),
     listReviewMarks: (reviewTargetId) => listReviewMarks(db, reviewTargetId),
+    reconcileReviewBaselines: (input) => reconcileReviewBaselines(db, input),
     listWorktreeLabels: (worktreePaths) => listWorktreeLabels(db, worktreePaths),
     markReviewed: (input) => {
       markReviewed(db, input);
@@ -652,7 +678,7 @@ export function openStorage(filename: string): DifftrayStorage {
         };
       }
 
-      markReviewed(db, {
+      const mark = {
         ...(input.lineageId ? { lineageId: input.lineageId } : {}),
         ...(input.contentFingerprint
           ? { contentFingerprint: input.contentFingerprint }
@@ -662,7 +688,20 @@ export function openStorage(filename: string): DifftrayStorage {
         projectId: input.projectId,
         reviewedDiffHash: input.currentDiffHash,
         reviewTargetId: input.reviewTargetId
-      });
+      };
+      db.exec("begin immediate");
+      try {
+        markReviewed(db, mark);
+        if (input.baseline) {
+          saveReviewBaseline(db, { ...mark, baseline: input.baseline });
+        } else {
+          deleteReviewBaseline(db, mark);
+        }
+        db.exec("commit");
+      } catch (error) {
+        db.exec("rollback");
+        throw error;
+      }
 
       return { marked: true };
     },
@@ -685,6 +724,17 @@ export function openStorage(filename: string): DifftrayStorage {
             input.contentFingerprint
           );
         }
+        deleteUnmarkedReviewBaselines(db, {
+          ...(input.lineageId && input.contentFingerprint
+            ? {
+                contentFingerprint: input.contentFingerprint,
+                lineageId: input.lineageId
+              }
+            : {}),
+          path: input.path,
+          reviewedDiffHash: input.currentDiffHash,
+          reviewTargetId: input.reviewTargetId
+        });
         db.exec("commit");
       } catch (error) {
         db.exec("rollback");

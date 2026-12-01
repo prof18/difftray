@@ -2,6 +2,10 @@ import { randomUUID } from "node:crypto";
 import type { DatabaseSync } from "node:sqlite";
 
 import type { StoredReviewTargetRecord } from "./records.js";
+import {
+  deleteMovedReviewBaseline,
+  moveReviewBaseline
+} from "./review-baseline-store.js";
 import { incrementReviewNoteRevision } from "./review-note-revisions.js";
 import { reviewMarkId } from "./review-store.js";
 import { reviewTargetFromRow, type ReviewTargetRow } from "./rows.js";
@@ -387,6 +391,11 @@ function moveMarkRows(db: DatabaseSync, input: MoveReviewMarksInput): number {
       findDestination.get(id, input.toReviewTargetId, move.path, move.reviewedDiffHash)
     ) {
       db.prepare("delete from review_marks where id = ?").run(row.id);
+      deleteMovedReviewBaseline(db, {
+        path: move.path,
+        reviewedDiffHash: move.fromReviewedDiffHash,
+        reviewTargetId: input.fromReviewTargetId
+      });
       // Keep the whole deleted row, so a wrong pairing can be restored by hand.
       insertMoveLog(db, {
         from: {
@@ -415,6 +424,13 @@ function moveMarkRows(db: DatabaseSync, input: MoveReviewMarksInput): number {
            lineage_id = null, content_fingerprint = null
        where id = ?`
     ).run(id, input.toReviewTargetId, move.reviewedDiffHash, row.id);
+    moveReviewBaseline(db, {
+      fromReviewTargetId: input.fromReviewTargetId,
+      fromReviewedDiffHash: move.fromReviewedDiffHash,
+      path: move.path,
+      reviewedDiffHash: move.reviewedDiffHash,
+      toReviewTargetId: input.toReviewTargetId
+    });
     writeMoveLog(db, {
       after: {
         id,

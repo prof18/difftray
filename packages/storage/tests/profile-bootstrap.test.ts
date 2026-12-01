@@ -1,4 +1,11 @@
-import { existsSync, mkdtempSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 
@@ -14,6 +21,65 @@ import {
 // Alone they take well under a second, but the parallel CI gate can push them
 // past Vitest's 5 s default.
 describe("profile storage bootstrap", { timeout: 30_000 }, () => {
+  it("leaves the reviewed texts out of the copy, including freed pages", async () => {
+    const storageDir = mkdtempSync(path.join(tmpdir(), "difftray-bootstrap-"));
+    const sourcePath = path.join(storageDir, "production.sqlite");
+    const destinationPath = path.join(storageDir, "dev.sqlite");
+    const kept = "SINCE_REVIEW_BASELINE_MARKER".repeat(20_000);
+    const deleted = "SINCE_REVIEW_DELETED_MARKER".repeat(20_000);
+    const mark = {
+      currentDiffHash: "diff-hash",
+      displayedDiffHash: "diff-hash",
+      projectId: "project-1",
+      reviewTargetId: "target-1"
+    };
+
+    try {
+      const source = openStorage(sourcePath);
+      source.upsertProject({ id: "project-1", name: "Difftray", path: "/tmp/difftray" });
+      source.upsertReviewTarget({
+        headKind: "working_tree",
+        headRefName: "main",
+        headRefSha: "1111111111111111111111111111111111111111",
+        id: "target-1",
+        mode: "working_tree",
+        projectId: "project-1"
+      });
+      source.verifyAndMarkReviewed({
+        ...mark,
+        baseline: { oldBlobId: null, text: kept },
+        path: "src/kept.ts"
+      });
+      source.verifyAndMarkReviewed({
+        ...mark,
+        baseline: { oldBlobId: null, text: deleted },
+        path: "src/deleted.ts"
+      });
+      source.verifyAndUnmarkReviewed({ ...mark, path: "src/deleted.ts" });
+      source.close();
+      expect(readFileSync(sourcePath).includes("SINCE_REVIEW_DELETED_MARKER")).toBe(true);
+
+      await expect(
+        bootstrapStorageFromExistingProfile(sourcePath, destinationPath)
+      ).resolves.toBe(true);
+
+      const destination = openStorage(destinationPath);
+      expect(
+        destination.findReviewBaseline({
+          path: "src/kept.ts",
+          reviewTargetId: "target-1"
+        })
+      ).toBeNull();
+      expect(destination.isReviewed("target-1", "src/kept.ts", "diff-hash")).toBe(true);
+      destination.close();
+      const bytes = readFileSync(destinationPath);
+      expect(bytes.includes("SINCE_REVIEW_BASELINE_MARKER")).toBe(false);
+      expect(bytes.includes("SINCE_REVIEW_DELETED_MARKER")).toBe(false);
+    } finally {
+      rmSync(storageDir, { force: true, recursive: true });
+    }
+  });
+
   it("copies review data and preferences without companion identity or devices", async () => {
     const storageDir = mkdtempSync(path.join(tmpdir(), "difftray-bootstrap-"));
     const sourcePath = path.join(storageDir, "production.sqlite");

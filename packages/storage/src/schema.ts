@@ -338,6 +338,25 @@ export function runMigrations(db: DatabaseSync): void {
     create index if not exists review_feedback_moves_item_idx
       on review_feedback_moves(project_id, item_id);
   `);
+  db.exec(`
+    create table if not exists review_baselines (
+      review_target_id text not null references review_targets(id) on delete cascade,
+      path text not null,
+      project_id text not null references projects(id) on delete cascade,
+      lineage_id text,
+      content_fingerprint text,
+      reviewed_diff_hash text not null,
+      old_blob_id text,
+      reviewed_at text not null,
+      -- Last, so reading the other columns never walks the text's overflow pages.
+      new_text text not null,
+      primary key (review_target_id, path)
+    );
+    create index if not exists review_baselines_lineage_path_idx
+      on review_baselines(lineage_id, path);
+    create index if not exists review_baselines_project_idx
+      on review_baselines(project_id, reviewed_at);
+  `);
   ensureColumn(db, "review_comments", "excerpt_json", "text");
   ensureColumn(db, "review_file_comments", "excerpt_json", "text");
   ensureColumn(db, "review_notes", "excerpt_json", "text");
