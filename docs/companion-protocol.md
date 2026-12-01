@@ -111,6 +111,19 @@ offer Restore). Both fields are omitted for clients without the capability, so
 already-shipped clients with strict workspace parsing keep working. The legacy
 `GET /companion/v1/projects/:projectId/comments` route stays line-comment only.
 
+A client that sends `review-since-v1` can receive the optional
+`sinceReviewAvailable: true` on a workspace file from the workspace and diff-target
+endpoints; the server omits it for other clients. A client that got the flag can
+call `GET /companion/v1/projects/:projectId/files/reviewed-baseline` with the body
+`{ diffHash, expectedReviewTargetId, path }`: everything travels in the encrypted
+body, namely the review target id and the `files/diff` hash the client shows. The
+server answers only while the workspace still has that target, the file still has
+that hash and carries the flag, and the file's freshly computed hash still matches.
+It returns `{ baseline: { baseChanged, reviewedDiffHash, text } }` or `404
+not_found` "Reviewed baseline not found". The client pairs `text` with the
+`newText` of the `files/diff` response and still marks the file with that
+response's `diffHash` ([ADR 0052](decisions/0052-since-last-review-view.md)).
+
 Commit reviews that follow amends and restacks
 ([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)) add no wire field and
 no capability. The desktop never sends outdated comments or file comments as
@@ -137,6 +150,9 @@ inside the encrypted envelope. Current routes cover:
   rename metadata.
 - Mark/unmark reviewed with stale-diff rejection when the displayed diff hash no
   longer matches the current workspace.
+- The reviewed text of a file changed after review:
+  `GET /companion/v1/projects/:projectId/files/reviewed-baseline` (see
+  `review-since-v1` above).
 - Comment list/create/update/delete and comment report generation. The report
   includes active file comments and the active review note for every client.
 - File comments and review notes (see `file-comments-review-notes-v1` above).

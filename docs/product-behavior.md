@@ -9,7 +9,9 @@ CLI in [`agent-integration.md`](agent-integration.md). Visual direction is in
 [`professional-ui-redesign.md`](professional-ui-redesign.md).
 
 Difftray is a local macOS app for file-level review of Git changes. All state is
-local SQLite app data; nothing is written into the reviewed repository.
+local SQLite app data; nothing is written into the reviewed repository. That data
+includes a copy of the new-side text of each text file you mark reviewed, kept so
+Difftray can show what changed since the review.
 
 ## Projects
 
@@ -112,7 +114,7 @@ open file is ringed.
 
 Diffs render side by side or unified (a setting), with syntax highlighting. The
 diff header leads with the same change-type tile as the file list. When the diff
-pane is narrower than 640 px, the review button shows only its check and `R`
+pane is narrower than 780 px, the review button shows only its check and `R`
 shortcut so the toolbar stays inside the window.
 Deleted, added, untracked, renamed, binary, symlink, submodule-pointer and
 mode-only changes each have their own presentation. Static PNG, JPEG and WebP
@@ -141,6 +143,21 @@ control is hidden while a file is rendered, and line comments stay in the diff.
 Switching views keeps unsaved comment text. Files over the 2 MB snapshot limit, or
 whose text was not loaded, have no rendered view. See [Decision
 0051](decisions/0051-rendered-file-views.md).
+
+A file changed after review whose reviewed text is saved shows the switch "Full
+diff | Since review" in the diff toolbar. "Since review" draws only the difference
+between the reviewed text and the current text. The view opens on "Since review"
+and remembers the last choice. It accepts no new comments, and marking the file
+reviewed from it works as in the full diff. When the comparison base also changed,
+a note says that upstream changes can be mixed in. Binary, oversized, symlink,
+submodule, mode-only and deleted files have no switch. A file whose text is the
+same as when it was reviewed (only the comparison base changed) has no switch
+either, and a since-review diff that cannot be computed within one second falls
+back to the full diff. While "Since review" is shown, file comments, outdated
+comments and an open file-comment draft are hidden; they come back in "Full diff".
+A Markdown or HTML file shown in its rendered view has no switch until the diff is
+shown again.
+See [ADR 0052](decisions/0052-since-last-review-view.md).
 
 A file whose patch or old/new text exceeds 2 MB (`maxPatchBytesPerFile` in
 `packages/git/src/git-command.ts`, `maxTextSnapshotBytes` in

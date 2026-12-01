@@ -170,6 +170,51 @@ null in both columns. The `review_marks_lineage_path_idx` index covers
 
 This allows a file to become reviewed again if its diff returns to a previously reviewed hash.
 
+### review_baselines
+
+```sql
+review_baselines (
+  review_target_id text not null references review_targets(id) on delete cascade,
+  path text not null,
+  project_id text not null references projects(id) on delete cascade,
+  lineage_id text,
+  content_fingerprint text,
+  reviewed_diff_hash text not null,
+  old_blob_id text,
+  reviewed_at text not null,
+  new_text text not null,
+  primary key (review_target_id, path)
+)
+```
+
+A row holds the reviewed new-side text of one file for one review target, so the
+desktop and the phone can show what changed since the review
+([ADR 0052](decisions/0052-since-last-review-view.md)). It is written when a file is marked
+reviewed, for working-tree, branch and commit targets, and only for text files up
+to 2 MiB. `old_blob_id` is the Git object id of the old side at mark time, or null
+when the file had none. `reviewed_diff_hash`, `lineage_id` and
+`content_fingerprint` hold the values of the mark it was saved with. `new_text`
+is the last column, so reads of the other columns never walk its overflow pages.
+The `review_baselines_lineage_path_idx` index covers `(lineage_id, path)` and
+`review_baselines_project_idx` covers `(project_id, reviewed_at)`.
+
+- A newer mark of the same target and path replaces the row, and a mark without a
+  readable text deletes it.
+- Saving a text deletes the texts of other targets with the same lineage and path,
+  so one lineage and path has at most one row.
+- Unmarking deletes the row.
+- When [ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md) moves a mark to
+  a rewritten commit, the row moves with it. The move log never holds the text.
+- A workspace load deletes the texts whose file left the diff and that were saved
+  before the load started, when they belong to the current target or to any target
+  of its lineage. It also deletes texts older than 30 days that belong to neither.
+- Forgetting the project deletes its rows.
+
+SQLite can keep the bytes of a deleted row in free pages of the main database
+until it reuses them. The sanitized dev-profile copy deletes the rows with
+`secure_delete` on and then runs `VACUUM`, so the copy holds neither the rows nor
+text deleted earlier on the source.
+
 ### review_comments
 
 ```sql
@@ -379,6 +424,7 @@ repositories:
 - `notify_on_drift`
 - `review_reset_trigger`
 - `wrap_diff_lines`
+- `show_since_review`
 - `project_tab_order_json`
 
 `project_tab_order_json` stores the ordered open-project IDs as JSON. The

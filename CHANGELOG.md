@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+### Added
+
+- See what changed since your last review: a file that changed after you reviewed
+  it can show only the new changes, on the desktop and on the phone. Difftray keeps
+  a copy of the reviewed text in its own database for this.
+
 ### Improved
 
 - Keep commit reviews after an amend, a fixup or a restack: reviewed files, comments
