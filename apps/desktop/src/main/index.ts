@@ -3012,6 +3012,7 @@ export function createDesktopCompanionDeps(): CompanionDeps {
     openRepositories: openCompanionRepositories,
     setProjectWorktreeLabel: (projectId, body) =>
       repositoryWorktreeService().setLabel(projectId, body.worktreeId, body.label),
+    loadReviewedBaseline: loadProjectReviewedBaseline,
     loadFileDiff: async (projectId, pathName) => {
       const [loaded, workspace] = await Promise.all([
         loadProjectFileDiffForCompanion(projectId, pathName),

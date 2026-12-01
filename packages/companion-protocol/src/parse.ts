@@ -4,6 +4,7 @@ import type {
   CreateFileCommentBody,
   DiffTargetBody,
   FileImageBody,
+  ReviewedBaselineBody,
   MarkReviewedBody,
   OpenWorktreeBody,
   ProjectWorktreeAvailabilityBody,
@@ -141,6 +142,26 @@ export function parseFileImageBody(input: unknown): ParseResult<FileImageBody> {
   if (!side.ok) return side;
 
   return { ok: true, value: { path: path.value, side: side.value } };
+}
+
+export function parseReviewedBaselineBody(
+  input: unknown
+): ParseResult<ReviewedBaselineBody> {
+  const diffHash = readString(input, "diffHash");
+  if (!diffHash.ok) return diffHash;
+  const expectedReviewTargetId = readString(input, "expectedReviewTargetId");
+  if (!expectedReviewTargetId.ok) return expectedReviewTargetId;
+  const path = readString(input, "path");
+  if (!path.ok) return path;
+
+  return {
+    ok: true,
+    value: {
+      diffHash: diffHash.value,
+      expectedReviewTargetId: expectedReviewTargetId.value,
+      path: path.value
+    }
+  };
 }
 
 function suppliedFeedbackMetadata(

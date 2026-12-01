@@ -1040,6 +1040,7 @@ async function createIntegrationHarness(): Promise<{
     setProjectWorktreeLabel: async () => {
       throw new Error("unexpected setProjectWorktreeLabel call");
     },
+    loadReviewedBaseline: async () => null,
     loadFileDiff: async (projectId, pathName) =>
       loadFileDiff(storage, projectId, pathName),
     loadFileImage: async () => null,

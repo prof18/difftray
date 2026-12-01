@@ -27,6 +27,7 @@ import {
   type RepositoryWorktreeView,
   type ReviewCommentView,
   type ReviewFileCommentView,
+  type ReviewedBaselineView,
   type ReviewFileDiffContentView,
   type ReviewNoteTargetBody,
   type ReviewNoteView,
@@ -40,6 +41,7 @@ import {
   parseCreateFileCommentBody,
   parseDiffTargetBody,
   parseFileImageBody,
+  parseReviewedBaselineBody,
   parseMarkReviewedBody,
   parseOpenWorktreeBody,
   parseOpenRepositoriesBody,
@@ -111,6 +113,14 @@ export type CompanionDeps = {
     readonly contentKind: FileDiffContentKind;
     readonly diffHash: string;
   }>;
+  /** Null when no text is saved, or the target, the file hash or eligibility changed. */
+  readonly loadReviewedBaseline: (
+    projectId: string,
+    path: string,
+    previousPath: string | undefined,
+    expectedReviewTargetId: string,
+    expectedDiffHash: string
+  ) => Promise<ReviewedBaselineView | null>;
   readonly loadFileImage: (
     projectId: string,
     path: string,
@@ -462,6 +472,69 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
       },
       method: "GET",
       path: "/companion/v1/projects/:projectId/files/diff",
+      requiresAuth: true
+    },
+    {
+      handler: async ({ body, params }) => {
+        const projectId = params.get("projectId");
+        const parsed = parseReviewedBaselineBody(body);
+        const notFound = {
+          body: companionError("not_found", "Reviewed baseline not found"),
+          status: 404
+        };
+
+        if (!parsed.ok) {
+          return badRequest(parsed.error);
+        }
+
+        const request = parsed.value;
+
+        if (!projectId || !isSafeRelativePath(request.path)) {
+          return notFound;
+        }
+
+        if (!(await deps.isProjectAvailable(projectId))) {
+          return notFound;
+        }
+
+        try {
+          const workspace = await loadWorkspaceSingleFlight(projectId);
+          const file = workspace.files.find(
+            (candidate) => candidate.path === request.path
+          );
+
+          // The phone must show this target and this file state, and the file must be flagged.
+          if (
+            workspace.reviewTarget.id !== request.expectedReviewTargetId ||
+            file?.diffHash !== request.diffHash ||
+            file.sinceReviewAvailable !== true
+          ) {
+            return notFound;
+          }
+
+          const baseline = await deps.loadReviewedBaseline(
+            projectId,
+            request.path,
+            file.previousPath,
+            request.expectedReviewTargetId,
+            request.diffHash
+          );
+
+          if (!(await deps.isProjectAvailable(projectId))) {
+            return notFound;
+          }
+
+          return baseline ? { body: { baseline }, status: 200 } : notFound;
+        } catch (caughtError) {
+          if (!(await deps.isProjectAvailable(projectId))) {
+            return notFound;
+          }
+
+          throw caughtError;
+        }
+      },
+      method: "GET",
+      path: "/companion/v1/projects/:projectId/files/reviewed-baseline",
       requiresAuth: true
     },
     {

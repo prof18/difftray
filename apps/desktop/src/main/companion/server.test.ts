@@ -2485,6 +2485,7 @@ async function startServer(
       throw new Error("Worktree not found");
     },
     openRepositories: async () => ({ failures: [], openedProjects: [] }),
+    loadReviewedBaseline: async () => null,
     loadFileDiff: async () => {
       throw new Error("unexpected loadFileDiff call");
     },
@@ -2872,3 +2873,184 @@ async function rawRequest(
     clientRequest.end();
   });
 }
+
+describe("reviewed baseline route", () => {
+  const path = "/companion/v1/projects/project-1/files/reviewed-baseline";
+  const view = { baseChanged: false, reviewedDiffHash: "hash-0", text: "reviewed\n" };
+  const body = {
+    diffHash: "hash-a",
+    expectedReviewTargetId: "target-1",
+    path: "src/a.ts"
+  };
+
+  function baselineWorkspace(projectId: string) {
+    const workspace = testWorkspace(projectId);
+    const [file] = workspace.files;
+    if (!file) throw new Error("test workspace has no file");
+    return {
+      ...workspace,
+      files: [
+        {
+          ...file,
+          diffHash: "hash-a",
+          invalidated: true,
+          path: "src/a.ts",
+          previousPath: "src/old.ts",
+          sinceReviewAvailable: true as const
+        },
+        { ...file, diffHash: "hash-b", invalidated: true, path: "src/b.ts" }
+      ]
+    };
+  }
+
+  function request(baseUrl: string, requestBody: unknown) {
+    return encryptedRequest({ baseUrl, body: requestBody, logicalMethod: "GET", path });
+  }
+
+  function expectNotFound(response: Awaited<ReturnType<typeof request>>) {
+    expect(response.plain.status).toBe(404);
+    expect(response.plain.body).toEqual({
+      error: expect.objectContaining({
+        code: "not_found",
+        message: "Reviewed baseline not found"
+      })
+    });
+  }
+
+  it("answers the saved text of a flagged file the phone shows", async () => {
+    const loadReviewedBaseline = vi.fn(async () => view);
+    const { baseUrl } = await startServer({
+      loadReviewedBaseline,
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+
+    const response = await request(baseUrl, body);
+
+    expect(response.plain.status).toBe(200);
+    expect(response.plain.body).toEqual({ baseline: view });
+    expect(loadReviewedBaseline).toHaveBeenCalledExactlyOnceWith(
+      "project-1",
+      "src/a.ts",
+      "src/old.ts",
+      "target-1",
+      "hash-a"
+    );
+  });
+
+  it("answers 404 when no text is saved", async () => {
+    const { baseUrl } = await startServer({
+      loadReviewedBaseline: async () => null,
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+
+    expectNotFound(await request(baseUrl, body));
+  });
+
+  it("answers 404 without a read for another target, hash, file or path", async () => {
+    const loadReviewedBaseline = vi.fn(async () => view);
+    const { baseUrl } = await startServer({
+      loadReviewedBaseline,
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+
+    for (const requestBody of [
+      { ...body, expectedReviewTargetId: "target-0" },
+      { ...body, diffHash: "hash-old" },
+      { ...body, diffHash: "hash-b", path: "src/b.ts" },
+      { ...body, path: "src/missing.ts" },
+      { ...body, path: "../secret" }
+    ]) {
+      expectNotFound(await request(baseUrl, requestBody));
+    }
+    expect(loadReviewedBaseline).not.toHaveBeenCalled();
+  });
+
+  it("answers 400 for an incomplete body", async () => {
+    const loadReviewedBaseline = vi.fn(async () => view);
+    const { baseUrl } = await startServer({
+      loadReviewedBaseline,
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+
+    const response = await request(baseUrl, {
+      expectedReviewTargetId: "target-1",
+      path: "src/a.ts"
+    });
+
+    expect(response.plain.status).toBe(400);
+    expect(response.plain.body).toEqual({
+      error: expect.objectContaining({ code: "bad_request" })
+    });
+    expect(loadReviewedBaseline).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 for an unavailable project without any read", async () => {
+    const loadReviewedBaseline = vi.fn(async () => view);
+    const loadWorkspaceView = vi.fn(async (projectId: string) =>
+      baselineWorkspace(projectId)
+    );
+    const { baseUrl } = await startServer({
+      isProjectAvailable: async () => false,
+      loadReviewedBaseline,
+      loadWorkspaceView
+    });
+
+    expectNotFound(await request(baseUrl, body));
+    expect(loadWorkspaceView).not.toHaveBeenCalled();
+    expect(loadReviewedBaseline).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the project vanishes during the workspace load", async () => {
+    let available = true;
+    const { baseUrl } = await startServer({
+      isProjectAvailable: async () => available,
+      loadReviewedBaseline: async () => view,
+      loadWorkspaceView: async () => {
+        available = false;
+        throw new Error("gone");
+      }
+    });
+
+    expectNotFound(await request(baseUrl, body));
+  });
+
+  it("answers 404 when the project vanishes during the baseline read", async () => {
+    let available = true;
+    const failing = await startServer({
+      isProjectAvailable: async () => available,
+      loadReviewedBaseline: async () => {
+        available = false;
+        throw new Error("gone");
+      },
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+    expectNotFound(await request(failing.baseUrl, body));
+
+    available = true;
+    const answering = await startServer({
+      isProjectAvailable: async () => available,
+      loadReviewedBaseline: async () => {
+        available = false;
+        return view;
+      },
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+    expectNotFound(await request(answering.baseUrl, body));
+  });
+
+  it("keeps a read failure internal while the project is available", async () => {
+    const { baseUrl } = await startServer({
+      loadReviewedBaseline: async () => {
+        throw new Error("sqlite failed");
+      },
+      loadWorkspaceView: async (projectId) => baselineWorkspace(projectId)
+    });
+
+    const response = await request(baseUrl, body);
+
+    expect(response.wireStatus).toBe(500);
+    expect(response.plain.body).toMatchObject({
+      error: { code: "internal", protocolVersion: COMPANION_PROTOCOL_VERSION }
+    });
+  });
+});

@@ -11,6 +11,7 @@ import {
   parseOpenWorktreeBody,
   parseOpenRepositoriesBody,
   parsePairRequestBody,
+  parseReviewedBaselineBody,
   parseReviewNoteTargetBody,
   parseSaveReviewNoteBody,
   parseSetReviewNoteDismissedBody,
@@ -135,6 +136,15 @@ describe("parsePairRequestBody", () => {
 });
 
 describe("review request parsers", () => {
+  it("parses reviewed baseline bodies and rejects incomplete ones", () => {
+    const body = { diffHash: "h", expectedReviewTargetId: "t", path: "a.ts" };
+    expect(parseReviewedBaselineBody(body)).toEqual({ ok: true, value: body });
+    for (const key of ["diffHash", "expectedReviewTargetId", "path"] as const) {
+      expect(parseReviewedBaselineBody({ ...body, [key]: undefined }).ok).toBe(false);
+      expect(parseReviewedBaselineBody({ ...body, [key]: 1 }).ok).toBe(false);
+    }
+  });
+
   it("parses image side requests and rejects unsupported sides", () => {
     expect(parseFileImageBody({ path: "screens/home.png", side: "new" })).toEqual({
       ok: true,

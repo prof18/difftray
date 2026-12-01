@@ -35,6 +35,7 @@ export {
   parseProjectWorktreeAvailabilityBody,
   parseOpenRepositoriesBody,
   parsePairRequestBody,
+  parseReviewedBaselineBody,
   parseReviewNoteTargetBody,
   parseSaveReviewNoteBody,
   parseSetReviewNoteDismissedBody,
@@ -299,6 +300,12 @@ export type ReviewNoteTargetBody = {
 export type FileImageBody = {
   readonly path: string;
   readonly side: FileImageSide;
+};
+
+export type ReviewedBaselineBody = {
+  readonly diffHash: string;
+  readonly expectedReviewTargetId: string;
+  readonly path: string;
 };
 
 export type DiffTargetBody =
