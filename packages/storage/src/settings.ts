@@ -20,6 +20,7 @@ export type AppSettingsRecord = {
   readonly defaultDiffMode: DiffMode;
   readonly editorLaunchConfig?: EditorLaunchConfig;
   readonly hideWhitespaceOnlyChanges: boolean;
+  readonly renderMatchingFiles: boolean;
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: ReviewResetTrigger;
   readonly showGeneratedFiles: boolean;
@@ -76,6 +77,7 @@ export function defaultAppSettings(): AppSettingsRecord {
     companionPort: 48620,
     defaultDiffMode: "split",
     hideWhitespaceOnlyChanges: false,
+    renderMatchingFiles: false,
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,

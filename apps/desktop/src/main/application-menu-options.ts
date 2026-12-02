@@ -13,6 +13,7 @@ export type ApplicationCommand =
   | "view-split-diff"
   | "view-toggle-file-list"
   | "view-toggle-ignore-whitespace"
+  | "view-toggle-rendered-view"
   | "view-toggle-wrap-lines"
   | "view-unified-diff";
 
@@ -119,6 +120,11 @@ export function reviewViewMenuItemOptions(
     {
       click: () => onCommand("view-toggle-ignore-whitespace"),
       label: "Toggle Ignore Whitespace"
+    },
+    {
+      click: () => onCommand("view-toggle-rendered-view"),
+      id: "view-toggle-rendered-view",
+      label: "Toggle Rendered View"
     }
   ];
 }

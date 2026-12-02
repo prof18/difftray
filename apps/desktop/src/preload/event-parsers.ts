@@ -26,6 +26,7 @@ export type ApplicationCommand =
   | "view-split-diff"
   | "view-toggle-file-list"
   | "view-toggle-ignore-whitespace"
+  | "view-toggle-rendered-view"
   | "view-toggle-wrap-lines"
   | "view-unified-diff";
 
@@ -45,6 +46,7 @@ export function parseApplicationCommand(
     case "view-split-diff":
     case "view-toggle-file-list":
     case "view-toggle-ignore-whitespace":
+    case "view-toggle-rendered-view":
     case "view-toggle-wrap-lines":
     case "view-unified-diff":
       return payload;

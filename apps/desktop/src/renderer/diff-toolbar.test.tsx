@@ -19,6 +19,9 @@ describe("diff toolbar components", () => {
           invalidated: true
         })}
         onCopyCommentsReport={vi.fn()}
+        onToggleViewMode={vi.fn()}
+        renderedViewAvailable={false}
+        viewMode="diff"
         onDiffSideFocusChange={vi.fn()}
         onOpenEditor={vi.fn()}
         onStartFileComment={vi.fn()}
@@ -70,6 +73,9 @@ describe("diff toolbar components", () => {
         disabled={false}
         file={reviewFile("preview.png", { additions: 0, deletions: 0 })}
         onCopyCommentsReport={vi.fn()}
+        onToggleViewMode={vi.fn()}
+        renderedViewAvailable={false}
+        viewMode="diff"
         onDiffSideFocusChange={vi.fn()}
         onOpenEditor={vi.fn()}
         onStartFileComment={vi.fn()}
@@ -97,6 +103,9 @@ describe("diff toolbar components", () => {
           disabled={false}
           file={reviewFile("src/New.tsx", { status })}
           onCopyCommentsReport={vi.fn()}
+          onToggleViewMode={vi.fn()}
+          renderedViewAvailable={false}
+          viewMode="diff"
           onDiffSideFocusChange={vi.fn()}
           onOpenEditor={vi.fn()}
           onStartFileComment={vi.fn()}
@@ -121,6 +130,9 @@ describe("diff toolbar components", () => {
         disabled={true}
         file={reviewFile("README.md", { reviewed: true })}
         onCopyCommentsReport={vi.fn()}
+        onToggleViewMode={vi.fn()}
+        renderedViewAvailable={false}
+        viewMode="diff"
         onDiffSideFocusChange={vi.fn()}
         onOpenEditor={vi.fn()}
         onStartFileComment={vi.fn()}
@@ -135,6 +147,37 @@ describe("diff toolbar components", () => {
     expect(html).toContain('aria-busy="true"');
     expect(html).toContain("Unmark reviewed");
     expect(html).toContain('disabled=""');
+  });
+
+  it("shows no rendered view button for files that cannot be rendered", () => {
+    const html = renderToolbarWithView({
+      renderedViewAvailable: false,
+      viewMode: "diff"
+    });
+
+    expect(html).not.toContain('aria-label="Show rendered view"');
+    expect(html).not.toContain('aria-label="Show diff"');
+  });
+
+  it("offers the rendered view with its limits in the tooltip", () => {
+    const html = renderToolbarWithView({ renderedViewAvailable: true, viewMode: "diff" });
+
+    expect(html.match(/aria-label="Show rendered view"/g)).toHaveLength(1);
+    expect(html).toContain(
+      'title="Show rendered view (static: no scripts or linked files)"'
+    );
+    expect(html).toMatch(/aria-label="Show rendered view" aria-pressed="false"/);
+  });
+
+  it("offers the diff back and hides the side controls in rendered mode", () => {
+    const html = renderToolbarWithView({
+      renderedViewAvailable: true,
+      viewMode: "rendered"
+    });
+
+    expect(html).toMatch(/aria-label="Show diff" aria-pressed="true"/);
+    expect(html).toContain('title="Show diff"');
+    expect(html).not.toContain('aria-label="Diff side focus"');
   });
 
   it("renders diff loading states", () => {
@@ -165,4 +208,31 @@ function reviewFile(path: string, patch: Partial<ReviewFileView> = {}): ReviewFi
     visible: true,
     ...patch
   };
+}
+
+function renderToolbarWithView(input: {
+  readonly renderedViewAvailable: boolean;
+  readonly viewMode: "diff" | "rendered";
+}): string {
+  return renderToStaticMarkup(
+    <DiffToolbar
+      commentCount={0}
+      copyDisabled={false}
+      copyPending={false}
+      diffMode="split"
+      diffSideFocus="both"
+      disabled={false}
+      file={reviewFile("docs/plan.md")}
+      onCopyCommentsReport={vi.fn()}
+      onDiffSideFocusChange={vi.fn()}
+      onOpenEditor={vi.fn()}
+      onStartFileComment={vi.fn()}
+      onToggleReviewed={vi.fn()}
+      onToggleViewMode={vi.fn()}
+      refName="Git changes"
+      renderedViewAvailable={input.renderedViewAvailable}
+      reportCommentCount={0}
+      viewMode={input.viewMode}
+    />
+  );
 }

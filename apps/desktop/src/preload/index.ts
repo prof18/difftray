@@ -325,6 +325,7 @@ export type AppSettingsView = {
   readonly editorCommand: string;
   readonly editorMode: "preset" | "system";
   readonly hideWhitespaceOnlyChanges: boolean;
+  readonly renderMatchingFiles: boolean;
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;
@@ -803,6 +804,7 @@ export type UpdateAppSettingsInput = {
   readonly editorCommand?: string;
   readonly editorMode: "preset" | "system";
   readonly hideWhitespaceOnlyChanges: boolean;
+  readonly renderMatchingFiles: boolean;
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;

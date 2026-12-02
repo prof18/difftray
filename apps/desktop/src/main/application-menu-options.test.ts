@@ -95,18 +95,30 @@ describe("viewMenuItemOptions", () => {
       "Use Split Diff",
       "Use Unified Diff",
       "Toggle Wrap Long Lines",
-      "Toggle Ignore Whitespace"
+      "Toggle Ignore Whitespace",
+      "Toggle Rendered View"
     ]);
   });
 
   it("sends the ignore whitespace command without a shortcut", () => {
     const onCommand = vi.fn();
-    const item = reviewViewMenuItemOptions(onCommand).at(-1);
+    const item = reviewViewMenuItemOptions(onCommand).at(-2);
 
     expect(item?.label).toBe("Toggle Ignore Whitespace");
     expect(item?.accelerator).toBeUndefined();
     item?.click?.({} as never, undefined, {} as never);
     expect(onCommand).toHaveBeenCalledWith("view-toggle-ignore-whitespace");
+  });
+
+  it("sends the rendered view command without a shortcut", () => {
+    const onCommand = vi.fn();
+    const item = reviewViewMenuItemOptions(onCommand).at(-1);
+
+    expect(item?.label).toBe("Toggle Rendered View");
+    expect(item?.id).toBe("view-toggle-rendered-view");
+    expect(item?.accelerator).toBeUndefined();
+    item?.click?.({} as never, undefined, {} as never);
+    expect(onCommand).toHaveBeenCalledWith("view-toggle-rendered-view");
   });
 
   it("routes file finding commands with their shortcuts", () => {

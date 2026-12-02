@@ -45,10 +45,14 @@ describe("DiffToolbar file comment button", () => {
 
   function renderToolbar({
     copyDisabled,
-    onStartFileComment
+    onStartFileComment,
+    onToggleViewMode = vi.fn(),
+    renderedViewAvailable = false
   }: {
     readonly copyDisabled: boolean;
     readonly onStartFileComment: () => void;
+    readonly onToggleViewMode?: () => void;
+    readonly renderedViewAvailable?: boolean;
   }): void {
     act(() => {
       root.render(
@@ -77,12 +81,33 @@ describe("DiffToolbar file comment button", () => {
           onOpenEditor={vi.fn()}
           onStartFileComment={onStartFileComment}
           onToggleReviewed={vi.fn()}
+          onToggleViewMode={onToggleViewMode}
           refName="worktree"
+          renderedViewAvailable={renderedViewAvailable}
           reportCommentCount={0}
+          viewMode="diff"
         />
       );
     });
   }
+
+  it("toggles the rendered view when clicked", () => {
+    const onToggleViewMode = vi.fn();
+    renderToolbar({
+      copyDisabled: false,
+      onStartFileComment: vi.fn(),
+      onToggleViewMode,
+      renderedViewAvailable: true
+    });
+
+    const button = container.querySelector('[aria-label="Show rendered view"]');
+    if (!(button instanceof HTMLButtonElement)) throw new Error("Missing view button");
+    act(() => {
+      button.click();
+    });
+
+    expect(onToggleViewMode).toHaveBeenCalledTimes(1);
+  });
 
   function fileCommentButton(): HTMLButtonElement {
     const element = container.querySelector('[aria-label="Comment on file"]');

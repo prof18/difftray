@@ -2,7 +2,9 @@ import {
   AlertTriangle,
   Check,
   ClipboardList,
+  Code,
   ExternalLink,
+  Eye,
   GitBranch,
   MessageSquare,
   MessageSquarePlus
@@ -11,6 +13,7 @@ import {
 import styles from "./diff-toolbar.module.css";
 import { type DiffSideFocus } from "./diffs-renderer.js";
 import { ChangeTypeTile, ReviewStateGlyph } from "./file-state.js";
+import type { DiffViewMode } from "./rendered-view-state.js";
 import { classList, reviewState, splitPath, type DiffMode } from "./review-view-model.js";
 
 export function DiffToolbar({
@@ -26,8 +29,11 @@ export function DiffToolbar({
   onOpenEditor,
   onStartFileComment,
   onToggleReviewed,
+  onToggleViewMode,
   refName,
-  reportCommentCount
+  renderedViewAvailable,
+  reportCommentCount,
+  viewMode
 }: {
   readonly commentCount: number;
   readonly copyDisabled: boolean;
@@ -41,12 +47,16 @@ export function DiffToolbar({
   readonly onOpenEditor: () => void;
   readonly onStartFileComment: () => void;
   readonly onToggleReviewed: () => void;
+  readonly onToggleViewMode: () => void;
   readonly refName: string;
+  readonly renderedViewAvailable: boolean;
   readonly reportCommentCount: number;
+  readonly viewMode: DiffViewMode;
 }): React.JSX.Element {
   const parts = splitPath(file.path);
   const canFocusSides = file.status !== "added" && file.status !== "deleted";
-  const showSideFocusControls = diffMode === "split" && canFocusSides;
+  const showSideFocusControls =
+    diffMode === "split" && canFocusSides && viewMode !== "rendered";
   return (
     <div className={styles.diffToolbar}>
       <div className={styles.diffTitleBlock}>
@@ -171,6 +181,27 @@ export function DiffToolbar({
               <span className={styles.reportButtonCount} aria-hidden>
                 {reportCommentCount}
               </span>
+            )}
+          </button>
+        ) : null}
+        {renderedViewAvailable ? (
+          <button
+            aria-label={viewMode === "rendered" ? "Show diff" : "Show rendered view"}
+            aria-pressed={viewMode === "rendered"}
+            className={styles.iconButton}
+            disabled={disabled}
+            onClick={onToggleViewMode}
+            title={
+              viewMode === "rendered"
+                ? "Show diff"
+                : "Show rendered view (static: no scripts or linked files)"
+            }
+            type="button"
+          >
+            {viewMode === "rendered" ? (
+              <Code size={14} strokeWidth={1.4} aria-hidden />
+            ) : (
+              <Eye size={14} strokeWidth={1.4} aria-hidden />
             )}
           </button>
         ) : null}

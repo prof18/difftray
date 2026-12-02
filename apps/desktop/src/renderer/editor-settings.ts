@@ -85,6 +85,7 @@ export function updateAppSettingsInput(
     editorCommand: appSettings.editorCommand,
     editorMode: appSettings.editorMode,
     hideWhitespaceOnlyChanges: appSettings.hideWhitespaceOnlyChanges,
+    renderMatchingFiles: appSettings.renderMatchingFiles,
     notifyOnDrift: appSettings.notifyOnDrift,
     reviewResetTrigger: appSettings.reviewResetTrigger,
     showGeneratedFiles: appSettings.showGeneratedFiles,

@@ -212,6 +212,7 @@ declare global {
     | "view-split-diff"
     | "view-toggle-file-list"
     | "view-toggle-ignore-whitespace"
+    | "view-toggle-rendered-view"
     | "view-toggle-wrap-lines"
     | "view-unified-diff";
 
@@ -301,6 +302,7 @@ declare global {
     readonly editorCommand: string;
     readonly editorMode: "preset" | "system";
     readonly hideWhitespaceOnlyChanges: boolean;
+    readonly renderMatchingFiles: boolean;
     readonly notifyOnDrift: boolean;
     readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
     readonly showGeneratedFiles: boolean;
@@ -848,6 +850,7 @@ declare global {
     readonly editorCommand?: string;
     readonly editorMode: "preset" | "system";
     readonly hideWhitespaceOnlyChanges: boolean;
+    readonly renderMatchingFiles: boolean;
     readonly notifyOnDrift: boolean;
     readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
     readonly showGeneratedFiles: boolean;

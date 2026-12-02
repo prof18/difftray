@@ -1000,6 +1000,23 @@ describe("SettingsPanel", () => {
     expect(onChangeAppSettings).toHaveBeenCalledWith({ hideWhitespaceOnlyChanges: true });
   });
 
+  it("emits the rendered view toggle", () => {
+    const onChangeAppSettings = vi.fn();
+    const review = renderSettingsPage("review", {
+      appSettings: appSettings({ renderMatchingFiles: false }),
+      onChangeAppSettings
+    });
+    const toggle = [...review.querySelectorAll<HTMLInputElement>("input")].find((input) =>
+      input
+        .closest("label")
+        ?.textContent.includes("Open Markdown and HTML files rendered")
+    );
+    act(() => {
+      toggle?.click();
+    });
+    expect(onChangeAppSettings).toHaveBeenCalledWith({ renderMatchingFiles: true });
+  });
+
   // Every other switch row toggles from its label; the companion row did not.
   it("toggles companion mode from its row label", () => {
     const onToggleCompanion = vi.fn();
@@ -1343,6 +1360,7 @@ function appSettings(input: Partial<AppSettingsView>): AppSettingsView {
     editorCommand: "",
     editorMode: "system",
     hideWhitespaceOnlyChanges: true,
+    renderMatchingFiles: false,
     notifyOnDrift: true,
     reviewResetTrigger: "diff_content",
     showGeneratedFiles: false,

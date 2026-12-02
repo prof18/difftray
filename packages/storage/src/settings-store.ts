@@ -95,6 +95,11 @@ export function upsertAppSettings(db: DatabaseSync, settings: AppSettingsRecord)
       "hide_whitespace_only_changes",
       settings.hideWhitespaceOnlyChanges ? "1" : "0"
     );
+    upsertAppSetting(
+      db,
+      "render_matching_files",
+      settings.renderMatchingFiles ? "1" : "0"
+    );
     upsertAppSetting(db, "notify_on_drift", settings.notifyOnDrift ? "1" : "0");
     upsertAppSetting(db, "review_reset_trigger", settings.reviewResetTrigger);
     upsertAppSetting(db, "show_generated_files", settings.showGeneratedFiles ? "1" : "0");
@@ -115,6 +120,7 @@ export function getAppSettings(db: DatabaseSync): AppSettingsRecord {
   const defaultDiffMode = getAppSetting(db, "default_diff_mode");
   const editorLaunchConfigJson = getAppSetting(db, "editor_launch_config_json");
   const hideWhitespaceOnlyChanges = getAppSetting(db, "hide_whitespace_only_changes");
+  const renderMatchingFiles = getAppSetting(db, "render_matching_files");
   const notifyOnDrift = getAppSetting(db, "notify_on_drift");
   const reviewResetTrigger = getAppSetting(db, "review_reset_trigger");
   const showGeneratedFiles = getAppSetting(db, "show_generated_files");
@@ -141,6 +147,7 @@ export function getAppSettings(db: DatabaseSync): AppSettingsRecord {
       hideWhitespaceOnlyChanges,
       legacySettings.hideWhitespaceOnlyChanges
     ),
+    renderMatchingFiles: appBooleanSetting(renderMatchingFiles, false),
     notifyOnDrift: appBooleanSetting(notifyOnDrift, legacySettings.notifyOnDrift),
     reviewResetTrigger: reviewResetTriggerFromValue(
       reviewResetTrigger ?? legacySettings.reviewResetTrigger
@@ -231,6 +238,8 @@ function latestLegacyProjectAppSettings(db: DatabaseSync): AppSettingsRecord {
     defaultDiffMode: diffModeFromValue(row.default_diff_mode),
     ...(editorLaunchConfig ? { editorLaunchConfig } : {}),
     hideWhitespaceOnlyChanges: row.hide_whitespace_only_changes === 1,
+    // Project settings never stored this value.
+    renderMatchingFiles: false,
     notifyOnDrift: row.notify_on_drift === 1,
     reviewResetTrigger: reviewResetTriggerFromValue(row.review_reset_trigger),
     showGeneratedFiles: row.show_generated_files === 1,

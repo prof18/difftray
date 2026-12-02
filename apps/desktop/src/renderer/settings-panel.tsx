@@ -791,6 +791,14 @@ function ReviewSettingsPage({
           }}
         />
         <ToggleRow
+          checked={appSettings.renderMatchingFiles}
+          disabled={disabled}
+          label="Open Markdown and HTML files rendered"
+          onChange={(checked) => {
+            onChangeAppSettings({ renderMatchingFiles: checked });
+          }}
+        />
+        <ToggleRow
           checked={appSettings.showGeneratedFiles}
           disabled={disabled}
           label="Show generated files"

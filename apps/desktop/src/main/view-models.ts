@@ -107,6 +107,7 @@ export type AppSettingsView = {
   readonly editorCommand: string;
   readonly editorMode: "preset" | "system";
   readonly hideWhitespaceOnlyChanges: boolean;
+  readonly renderMatchingFiles: boolean;
   readonly notifyOnDrift: boolean;
   readonly reviewResetTrigger: "commit_sha" | "diff_content" | "line_count";
   readonly showGeneratedFiles: boolean;
@@ -141,6 +142,7 @@ export function appSettingsView(settings: AppSettingsRecord): AppSettingsView {
     editorCommand: editorLaunchConfig?.command ?? "",
     editorMode: editorLaunchConfig ? "preset" : "system",
     hideWhitespaceOnlyChanges: settings.hideWhitespaceOnlyChanges,
+    renderMatchingFiles: settings.renderMatchingFiles,
     notifyOnDrift: settings.notifyOnDrift,
     reviewResetTrigger: settings.reviewResetTrigger,
     showGeneratedFiles: settings.showGeneratedFiles,

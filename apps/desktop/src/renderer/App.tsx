@@ -3,6 +3,8 @@ import {
   isAgentOpenAlreadyShown
 } from "./agent-open-selection.js";
 import {
+  lazy,
+  Suspense,
   useCallback,
   useEffect,
   useLayoutEffect,
@@ -30,6 +32,12 @@ import {
 } from "./diff-scroll-state.js";
 import { DiffSurface } from "./diff-surface.js";
 import { DiffLoadingState, DiffToolbar } from "./diff-toolbar.js";
+import {
+  renderedViewOverrideKey,
+  renderedViewSourceForFile,
+  resolveDiffViewMode,
+  type DiffViewMode
+} from "./rendered-view-state.js";
 import { FileCommentStack } from "./file-comments.js";
 import { OutdatedComments } from "./outdated-comments.js";
 import {
@@ -197,8 +205,17 @@ type ApplyWorkspaceOptions = {
   readonly projectSettings?: ProjectSettingsView;
 };
 
+// The Markdown parser loads only when a file is first shown rendered, so it stays
+// out of the renderer's startup path.
+const RenderedPane = lazy(() =>
+  import("./rendered-pane.js").then((module) => ({ default: module.RenderedPane }))
+);
+
 export function App(): React.JSX.Element {
   const [appSettings, setAppSettings] = useState<AppSettingsView>(defaultAppSettings);
+  const [renderedViewOverrides, setRenderedViewOverrides] = useState<
+    ReadonlyMap<string, DiffViewMode>
+  >(() => new Map());
   const [baseRefDraft, setBaseRefDraft] = useState("");
   const [branchRefs, setBranchRefs] = useState<readonly string[]>([]);
   const [commitRefDraft, setCommitRefDraft] = useState("");
@@ -1077,6 +1094,28 @@ export function App(): React.JSX.Element {
           reviewTargetId: workspace.reviewTarget.id
         })
       : undefined;
+  const selectedRenderedSource = useMemo(
+    () => renderedViewSourceForFile(selectedFile),
+    [selectedFile]
+  );
+  const selectedRenderedKey =
+    workspace && selectedFile
+      ? renderedViewOverrideKey(workspace.project.id, selectedFile.path)
+      : undefined;
+  const selectedViewMode = resolveDiffViewMode({
+    available: selectedRenderedSource !== null,
+    override: selectedRenderedKey
+      ? renderedViewOverrides.get(selectedRenderedKey)
+      : undefined,
+    renderMatchingFiles: appSettings.renderMatchingFiles
+  });
+  const toggleSelectedViewMode = (): void => {
+    if (!selectedRenderedKey || selectedRenderedSource === null) return;
+    const next = selectedViewMode === "rendered" ? "diff" : "rendered";
+    setRenderedViewOverrides((current) =>
+      new Map(current).set(selectedRenderedKey, next)
+    );
+  };
   const selectedComments = useMemo(
     () =>
       workspace && selectedFile
@@ -2658,6 +2697,9 @@ export function App(): React.JSX.Element {
         void persistAppSettings({
           hideWhitespaceOnlyChanges: !appSettings.hideWhitespaceOnlyChanges
         });
+        return;
+      case "view-toggle-rendered-view":
+        toggleSelectedViewMode();
         return;
       case "view-toggle-wrap-lines":
         void persistAppSettings({ wrapDiffLines: !appSettings.wrapDiffLines });
@@ -4505,8 +4547,11 @@ export function App(): React.JSX.Element {
                             }
                       );
                     }}
+                    onToggleViewMode={toggleSelectedViewMode}
                     refName={diffTargetLabel(workspace.reviewTarget)}
+                    renderedViewAvailable={selectedRenderedSource !== null}
                     reportCommentCount={reportItemCount(workspace)}
+                    viewMode={selectedViewMode}
                   />
                   <OutdatedComments
                     comments={outdatedSelectedComments}
@@ -4546,7 +4591,19 @@ export function App(): React.JSX.Element {
                     onUpdate={updateFileComment}
                     pending={fileCommentPending}
                   />
-                  {selectedFile.patch ? (
+                  {selectedFile.patch &&
+                  selectedViewMode === "rendered" &&
+                  selectedRenderedSource !== null ? (
+                    <Suspense fallback={null} key={selectedFile.path}>
+                      <RenderedPane
+                        filePath={selectedFile.path}
+                        oldText={selectedFile.oldText}
+                        patch={selectedFile.patch}
+                        source={selectedRenderedSource}
+                        status={selectedFile.status}
+                      />
+                    </Suspense>
+                  ) : selectedFile.patch ? (
                     <DiffSurface
                       commentDraft={
                         commentDraft?.path === selectedFile.path &&

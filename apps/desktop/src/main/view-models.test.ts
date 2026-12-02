@@ -69,6 +69,7 @@ describe("settings views", () => {
           command: "open"
         },
         hideWhitespaceOnlyChanges: true,
+        renderMatchingFiles: true,
         notifyOnDrift: false,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: true,
@@ -76,6 +77,7 @@ describe("settings views", () => {
         wrapDiffLines: false
       })
     ).toMatchObject({
+      renderMatchingFiles: true,
       companionEnabled: true,
       companionPort: 48627,
       editorArgList: ["-b", "com.microsoft.VSCode", "{path}"],
@@ -95,6 +97,7 @@ describe("settings views", () => {
           command: "/bin/sh"
         },
         hideWhitespaceOnlyChanges: true,
+        renderMatchingFiles: true,
         notifyOnDrift: false,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: true,

@@ -53,6 +53,9 @@ describe("preload event parsers", () => {
     expect(parseApplicationCommand("view-toggle-ignore-whitespace")).toBe(
       "view-toggle-ignore-whitespace"
     );
+    expect(parseApplicationCommand("view-toggle-rendered-view")).toBe(
+      "view-toggle-rendered-view"
+    );
     expect(parseApplicationCommand("view-toggle-ignore")).toBeUndefined();
     expect(parseApplicationCommand("view-go-to-file")).toBe("view-go-to-file");
     expect(parseApplicationCommand("view-filter-files")).toBe("view-filter-files");

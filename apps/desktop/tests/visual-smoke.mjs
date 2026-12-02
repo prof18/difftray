@@ -193,6 +193,7 @@ try {
     .waitFor({ state: "detached", timeout: 10_000 });
   await expectDecodedImage(window, "After image, 1 by 1 pixels");
   await window.getByRole("button", { name: "Show both diff sides" }).click();
+  await checkRenderedViews(app, window);
   await openSettingsFromApplicationMenu(app, window);
   await expectSettingsWorkspace(window);
   await window.screenshot({
@@ -425,8 +426,8 @@ try {
   await captureDarkVariant(window, "desktop-review-workflow");
   await window.keyboard.press("KeyR");
   await expectFileReviewState(window, "tracked.txt", "reviewed");
-  await expectSelectedFile(window, "schema.generated.ts");
-  await expectFocusedFile(window, "schema.generated.ts");
+  await expectSelectedFile(window, "zz-notes.md");
+  await expectFocusedFile(window, "zz-notes.md");
   await window.getByRole("button", { name: /tracked\.txt modified/ }).click();
   await window.getByRole("button", { name: "Unmark reviewed" }).waitFor({
     timeout: 10_000
@@ -437,7 +438,7 @@ try {
   });
   await window.getByRole("button", { name: "Mark reviewed" }).click();
   await expectFileReviewState(window, "tracked.txt", "reviewed");
-  await expectProjectTabSummary(window, "visual-repo", "1/5");
+  await expectProjectTabSummary(window, "visual-repo", "1/7");
   await expectReviewStateFilterResets(window);
   await window.waitForTimeout(250);
   await window.screenshot({
@@ -530,6 +531,138 @@ try {
   await app.close();
 }
 
+// The same hostile content as the browser harness fixtures of the phone diff surface.
+function renderedMarkdownFixture() {
+  const lines = [
+    "# Harness plan",
+    "",
+    "Intro paragraph, now changed.",
+    "",
+    "- first item",
+    "- second item",
+    "",
+    "<script>window.__difftrayHarnessXss = true</script>",
+    "",
+    "![diagram](https://hostile.invalid/harness.png) and [link](https://example.com/docs)"
+  ];
+  return {
+    after: `${lines.join("\n")}\n`,
+    before: `${[...lines.slice(0, 2), "Intro paragraph.", ...lines.slice(3, 6)].join("\n")}\n`
+  };
+}
+
+function renderedHtmlFixture() {
+  return `${[
+    "<!doctype html>",
+    "<html>",
+    "<head>",
+    "<style>#styled { color: rgb(1, 2, 3); }</style>",
+    '<link rel="stylesheet" href="https://hostile.invalid/harness.css">',
+    '<script>document.documentElement.textContent = "SCRIPT RAN";</script>',
+    "</head>",
+    "<body>",
+    '<h1 id="styled">Harness HTML plan</h1>',
+    '<img src="https://hostile.invalid/harness.png" onerror="document.body.textContent = \'SCRIPT RAN\'">',
+    '<img src="/hostile-relative.png">',
+    '<a id="harness-link" href="https://hostile.invalid/nav">link</a>',
+    '<script>document.body.textContent = "SCRIPT RAN";</script>',
+    "</body>",
+    "</html>"
+  ].join("\n")}\n`;
+}
+
+async function checkRenderedViews(app, window) {
+  const renderedRequests = [];
+  const onRenderedRequest = (request) => renderedRequests.push(request.url());
+  window.on("request", onRenderedRequest);
+
+  await window.getByRole("button", { name: /zz-notes\.md modified/ }).click();
+  await window.getByRole("button", { name: "Show rendered view" }).click();
+  const markdownView = window.locator(".rendered-view--markdown");
+  await markdownView.waitFor({ timeout: 10_000 });
+  const markdown = await markdownView.evaluate((view) => {
+    const removed = view.querySelectorAll('[data-change="removed"]');
+    return {
+      added: view.querySelectorAll('[data-change="added"]').length,
+      hostileElements: view.querySelectorAll("script, img, iframe, a[href]").length,
+      removedCount: removed.length,
+      removedText: removed[0]?.textContent?.trim(),
+      text: view.textContent ?? ""
+    };
+  });
+  if (markdown.hostileElements !== 0) {
+    throw new Error("Rendered Markdown created active elements");
+  }
+  if (
+    !markdown.text.includes("<script>window.__difftrayHarnessXss") ||
+    !markdown.text.includes("[image: diagram]")
+  ) {
+    throw new Error("Rendered Markdown must show raw HTML and images as text");
+  }
+  if (
+    markdown.added !== 3 ||
+    markdown.removedCount !== 1 ||
+    markdown.removedText !== "Intro paragraph."
+  ) {
+    throw new Error(
+      `Unexpected rendered Markdown change marks: ${JSON.stringify(markdown)}`
+    );
+  }
+  await window.getByRole("button", { name: "Show diff" }).waitFor({ timeout: 10_000 });
+  if ((await window.getByRole("group", { name: "Diff side focus" }).count()) !== 0) {
+    throw new Error("The rendered view must hide the diff side controls");
+  }
+  await window.screenshot({
+    fullPage: true,
+    path: path.join(artifactsDir, "desktop-rendered-markdown.png")
+  });
+
+  await window.getByRole("button", { name: /zz-plan\.html modified/ }).click();
+  // The override belongs to the Markdown file, so the HTML file opens as a diff.
+  await window
+    .getByRole("button", { name: "Show rendered view" })
+    .waitFor({ timeout: 10_000 });
+  await window.getByRole("button", { name: "Show rendered view" }).click();
+  const frame = window.frameLocator("iframe.rendered-view__frame");
+  await frame
+    .locator("#styled")
+    .filter({ hasText: "Harness HTML plan" })
+    .waitFor({ timeout: 10_000 });
+  const color = await frame
+    .locator("#styled")
+    .evaluate((heading) => getComputedStyle(heading).color);
+  if (color !== "rgb(1, 2, 3)") {
+    throw new Error(`Inline styles must apply in the frame, saw ${color}`);
+  }
+  // innerText: textContent would include the source of the inert script elements.
+  if ((await frame.locator("body").innerText()).includes("SCRIPT RAN")) {
+    throw new Error("Scripts must not run in the sealed frame");
+  }
+  await window.screenshot({
+    fullPage: true,
+    path: path.join(artifactsDir, "desktop-rendered-html.png")
+  });
+
+  await app.evaluate(({ Menu }) =>
+    Menu.getApplicationMenu()?.getMenuItemById("view-toggle-rendered-view")?.click()
+  );
+  await window
+    .locator("iframe.rendered-view__frame")
+    .waitFor({ state: "detached", timeout: 10_000 });
+  await window
+    .getByRole("button", { name: "Show rendered view" })
+    .waitFor({ timeout: 10_000 });
+
+  await window.getByRole("button", { name: /zz-notes\.md modified/ }).click();
+  await window.getByRole("button", { name: "Show diff" }).click();
+  await window.getByRole("button", { name: /preview\.png modified/ }).click();
+  window.off("request", onRenderedRequest);
+  const hostile = renderedRequests.filter((requestUrl) => requestUrl.includes("hostile"));
+  if (hostile.length > 0) {
+    throw new Error(`Rendered views made hostile requests:\n${hostile.join("\n")}`);
+  }
+}
+
 async function createChangedRepository(name = "visual-repo") {
   const parent = await mkdtemp(path.join(tmpdir(), "difftray-visual-"));
   const repo = path.join(parent, name);
@@ -550,6 +683,16 @@ async function createChangedRepository(name = "visual-repo") {
   await writeFile(path.join(repo, "tracked.txt"), "before\n", "utf8");
   if (includeContextFile) {
     await writeFile(path.join(repo, "preview.png"), pngFixture("before"));
+    await writeFile(
+      path.join(repo, "zz-notes.md"),
+      renderedMarkdownFixture().before,
+      "utf8"
+    );
+    await writeFile(
+      path.join(repo, "zz-plan.html"),
+      "<!doctype html><p>before</p>",
+      "utf8"
+    );
     await writeFile(path.join(repo, "context.txt"), `${contextLines.join("\n")}\n`);
     await writeFile(
       path.join(repo, "long-context.txt"),
@@ -567,6 +710,12 @@ async function createChangedRepository(name = "visual-repo") {
   await writeFile(path.join(repo, "tracked.txt"), "before\nbranch\nafter\n", "utf8");
   if (includeContextFile) {
     await writeFile(path.join(repo, "preview.png"), pngFixture("after"));
+    await writeFile(
+      path.join(repo, "zz-notes.md"),
+      renderedMarkdownFixture().after,
+      "utf8"
+    );
+    await writeFile(path.join(repo, "zz-plan.html"), renderedHtmlFixture(), "utf8");
     const changedContextLines = [...contextLines];
     for (let index = 0; index < 90; index += 1) {
       changedContextLines[index] = `changed context line ${index + 1}`;

@@ -50,6 +50,7 @@ describe("storage settings normalization", () => {
       companionPort: 48620,
       defaultDiffMode: "split",
       hideWhitespaceOnlyChanges: false,
+      renderMatchingFiles: false,
       notifyOnDrift: true,
       reviewResetTrigger: "diff_content",
       showGeneratedFiles: false,

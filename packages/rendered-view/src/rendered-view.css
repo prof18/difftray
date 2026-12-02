@@ -116,3 +116,10 @@
 .rendered-view__block-footer {
   padding: 2px 0 6px 16px;
 }
+/* A list item's paragraphs keep their spacing between each other, not around the item. */
+.rendered-view li > p:first-of-type {
+  margin-top: 0;
+}
+.rendered-view li > p:last-child {
+  margin-bottom: 0;
+}

@@ -768,6 +768,7 @@ describe("storage", () => {
       companionPort: 48620,
       defaultDiffMode: "split",
       hideWhitespaceOnlyChanges: false,
+      renderMatchingFiles: false,
       notifyOnDrift: true,
       reviewResetTrigger: "diff_content",
       showGeneratedFiles: false,
@@ -790,6 +791,7 @@ describe("storage", () => {
         command: "code"
       },
       hideWhitespaceOnlyChanges: true,
+      renderMatchingFiles: true,
       notifyOnDrift: false,
       reviewResetTrigger: "line_count",
       showGeneratedFiles: true,
@@ -807,6 +809,7 @@ describe("storage", () => {
         command: "code"
       },
       hideWhitespaceOnlyChanges: true,
+      renderMatchingFiles: true,
       notifyOnDrift: false,
       reviewResetTrigger: "line_count",
       showGeneratedFiles: true,
@@ -868,6 +871,7 @@ describe("storage", () => {
           command: "open"
         },
         hideWhitespaceOnlyChanges: false,
+        renderMatchingFiles: false,
         notifyOnDrift: true,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: false,
@@ -891,6 +895,7 @@ describe("storage", () => {
         companionPort: 48620,
         defaultDiffMode: "split",
         hideWhitespaceOnlyChanges: false,
+        renderMatchingFiles: false,
         notifyOnDrift: true,
         reviewResetTrigger: "diff_content",
         showGeneratedFiles: false,
@@ -993,6 +998,7 @@ describe("storage", () => {
           command: "code"
         },
         hideWhitespaceOnlyChanges: true,
+        renderMatchingFiles: false,
         notifyOnDrift: false,
         reviewResetTrigger: "commit_sha",
         showGeneratedFiles: true,

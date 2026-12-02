@@ -823,6 +823,7 @@ handleTrusted(
       input,
       "hideWhitespaceOnlyChanges"
     );
+    const renderMatchingFiles = readBooleanProperty(input, "renderMatchingFiles");
     const notifyOnDrift = readBooleanProperty(input, "notifyOnDrift");
     const reviewResetTrigger = readEnumProperty(input, "reviewResetTrigger", [
       "commit_sha",
@@ -849,6 +850,7 @@ handleTrusted(
           }
         : {}),
       hideWhitespaceOnlyChanges,
+      renderMatchingFiles,
       notifyOnDrift,
       reviewResetTrigger,
       showGeneratedFiles,

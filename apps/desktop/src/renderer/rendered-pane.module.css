@@ -1,0 +1,28 @@
+.pane {
+  --rendered-view-fg: var(--text);
+  --rendered-view-muted: var(--text-muted);
+  --rendered-view-accent: var(--accent);
+  --rendered-view-border: var(--border);
+  --rendered-view-code-bg: var(--panel-2);
+  --rendered-view-added: var(--diff-add-fg);
+  --rendered-view-removed: var(--diff-del-fg);
+  --rendered-view-font: var(--font-sans);
+  --rendered-view-mono: var(--font-mono);
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.pane[data-rendered-kind="markdown"] {
+  padding: 8px 24px 32px 8px;
+}
+
+.pane[data-rendered-kind="markdown"] > :global(.rendered-view) {
+  max-width: 860px;
+}
+
+.pane[data-rendered-kind="html"] {
+  overflow: hidden;
+}

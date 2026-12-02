@@ -236,6 +236,9 @@ importers:
       '@difftray/git':
         specifier: workspace:*
         version: link:../../packages/git
+      '@difftray/rendered-view':
+        specifier: workspace:*
+        version: link:../../packages/rendered-view
       '@difftray/storage':
         specifier: workspace:*
         version: link:../../packages/storage

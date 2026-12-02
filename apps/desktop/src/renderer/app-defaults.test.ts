@@ -20,6 +20,7 @@ describe("app defaults", () => {
       editorCommand: "",
       editorMode: "system",
       hideWhitespaceOnlyChanges: false,
+      renderMatchingFiles: false,
       notifyOnDrift: true,
       reviewResetTrigger: "diff_content",
       showGeneratedFiles: false,
