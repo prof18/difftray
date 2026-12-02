@@ -6,7 +6,7 @@ import {
   type MarkdownBlockRange,
   type RenderedViewSource
 } from "@difftray/rendered-view";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import type { DiffSurfaceAppState } from "./surface-app.js";
 import type { DiffSurfaceMessage } from "./surface-bridge.js";
@@ -37,6 +37,8 @@ export function RenderedSurface({
     [oldText, patch, status]
   );
   const [selection, setSelection] = useState<LineRange | null>(null);
+  const mainRef = useRef<HTMLElement>(null);
+  const commentButtonRef = useRef<HTMLButtonElement>(null);
   const commentable = source.kind === "markdown" && status !== "deleted";
   const sourceLines = useMemo(() => source.text.split(/\r?\n/), [source.text]);
   const annotations = useMemo(
@@ -51,17 +53,30 @@ export function RenderedSurface({
     if (draft) setSelection(null);
   }, [draft]);
 
+  // The bar mounts after the whole document, so keyboard users land on it directly.
+  useEffect(() => {
+    if (selection) commentButtonRef.current?.focus({ preventScroll: true });
+  }, [selection]);
+
   const draftRange =
     draft?.side === "additions"
       ? { end: draft.lineEnd, start: draft.lineStart }
       : undefined;
 
-  function pressBlock(block: MarkdownBlockRange): void {
+  // Stable, so a selection change re-renders only the affected Markdown blocks.
+  const pressBlock = useCallback((block: MarkdownBlockRange): void => {
     setSelection((current) =>
       current?.start === block.lineStart && current.end === block.lineEnd
         ? null
         : { end: block.lineEnd, start: block.lineStart }
     );
+  }, []);
+
+  function closeSelection(start: number): void {
+    setSelection(null);
+    mainRef.current
+      ?.querySelector<HTMLElement>(`[data-line-start="${String(start)}"]`)
+      ?.focus({ preventScroll: true });
   }
 
   function renderBlockFooter(block: MarkdownBlockRange): ReactNode {
@@ -92,7 +107,7 @@ export function RenderedSurface({
       { lineNumber: selection.end, side: source.side, text: read(selection.end) },
       read
     );
-    setSelection(null);
+    closeSelection(selection.start);
     if (message?.kind !== "line_selected") return;
     const text = createPreviewSnapshot(sourceLines, selection.start, selection.end);
     onSurfaceMessage?.(
@@ -107,6 +122,7 @@ export function RenderedSurface({
         data-has-selection={selection ? "true" : undefined}
         data-rendered-kind={source.kind}
         data-view-mode="rendered"
+        ref={mainRef}
         // A different file starts at the top instead of the last file's scroll offset.
         key={path}
       >
@@ -145,10 +161,15 @@ export function RenderedSurface({
               side: source.side
             })}
           </span>
-          <button type="button" onClick={confirmSelection}>
+          <button onClick={confirmSelection} ref={commentButtonRef} type="button">
             Comment
           </button>
-          <button type="button" onClick={() => setSelection(null)}>
+          <button
+            onClick={() => {
+              closeSelection(selection.start);
+            }}
+            type="button"
+          >
             Cancel
           </button>
         </div>

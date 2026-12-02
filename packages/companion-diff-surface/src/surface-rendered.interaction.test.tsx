@@ -143,6 +143,22 @@ describe("RenderedSurface interaction", () => {
     expect(selectionGroup()).toBeNull();
   });
 
+  it("moves keyboard focus to Comment and back to the block on Cancel", () => {
+    show();
+    const paragraph = element('[data-line-start="3"]');
+    paragraph.focus();
+
+    act(() => {
+      paragraph.dispatchEvent(
+        new KeyboardEvent("keydown", { bubbles: true, key: "Enter" })
+      );
+    });
+    expect(document.activeElement).toBe(button("Comment"));
+
+    act(() => button("Cancel").click());
+    expect(document.activeElement).toBe(element('[data-line-start="3"]'));
+  });
+
   it("clears the selection on a second press of the same block", () => {
     show();
 

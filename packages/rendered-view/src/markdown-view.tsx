@@ -1,5 +1,5 @@
 import type { Nodes, Table } from "mdast";
-import { Fragment, useMemo, type ReactNode } from "react";
+import { Fragment, memo, useMemo, type ReactNode } from "react";
 
 import { parseMarkdown, type MarkdownBlock } from "./markdown-blocks.js";
 import {
@@ -66,13 +66,10 @@ export function MarkdownView({
         return (
           <Fragment key={index}>
             <MarkdownBlockView
-              context={{ definitions, depth: 0 }}
+              definitions={definitions}
               entry={entry}
-              onPress={
-                range === undefined || onBlockPress === undefined
-                  ? undefined
-                  : () => onBlockPress(range)
-              }
+              onBlockPress={onBlockPress}
+              range={range}
               selected={
                 range !== undefined &&
                 highlightedRange !== undefined &&
@@ -109,20 +106,41 @@ function blockRanges(
   return ranges;
 }
 
-function MarkdownBlockView({
-  context,
+/**
+ * Block content depends only on the parsed block and its definitions, which keep
+ * their identity while the selection or the comments change, so it is memoised.
+ */
+const MarkdownBlockContent = memo(function MarkdownBlockContent({
+  block,
+  definitions
+}: {
+  readonly block: MarkdownBlock;
+  readonly definitions: ReadonlyMap<string, string>;
+}): ReactNode {
+  return renderBlockContent(block, { definitions, depth: 0 });
+});
+
+/** Memoised: a selection change re-renders only the blocks it selects or clears. */
+const MarkdownBlockView = memo(function MarkdownBlockView({
+  definitions,
   entry,
-  onPress,
+  onBlockPress,
+  range,
   selected
 }: {
-  readonly context: Context;
+  readonly definitions: ReadonlyMap<string, string>;
   readonly entry: MarkdownEntry;
-  readonly onPress: (() => void) | undefined;
+  readonly onBlockPress: ((block: MarkdownBlockRange) => void) | undefined;
+  readonly range: MarkdownBlockRange | undefined;
   readonly selected: boolean;
 }): ReactNode {
+  const onPress =
+    range === undefined || onBlockPress === undefined
+      ? undefined
+      : () => onBlockPress(range);
   const { block, change } = entry;
   const listClass = block.list === undefined ? "" : " rendered-view__block--list-item";
-  const content = renderBlockContent(block, context);
+  const content = <MarkdownBlockContent block={block} definitions={definitions} />;
   if (entry.side === "old") {
     return (
       <div
@@ -158,7 +176,7 @@ function MarkdownBlockView({
       {content}
     </div>
   );
-}
+});
 
 function renderBlockContent(block: MarkdownBlock, context: Context): ReactNode {
   if (block.list === undefined) return renderNode(block.node, context, false, 0);
