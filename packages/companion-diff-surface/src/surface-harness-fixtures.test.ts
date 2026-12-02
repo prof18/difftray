@@ -47,6 +47,18 @@ describe("rendered view harness fixtures", () => {
     });
   });
 
+  it("puts one comment on the Markdown fixture's intro paragraph", () => {
+    const message = actionMessage("Show Markdown file");
+    if (message.kind !== "show_file") throw new Error("Expected show_file");
+    expect(message.comments).toHaveLength(1);
+    expect(message.comments[0]).toMatchObject({
+      id: "harness-markdown-comment",
+      lineEnd: 3,
+      lineStart: 3,
+      side: "additions"
+    });
+  });
+
   it("shows an added hostile HTML file", () => {
     const message = actionMessage("Show HTML file");
     if (message.kind !== "show_file") throw new Error("Expected show_file");

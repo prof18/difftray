@@ -580,6 +580,29 @@ describe("companion server integration", () => {
       expect(deleteComment.plain.status).toBe(200);
       expect(deleteComment.plain.body).toEqual({ deleted: true });
 
+      // The rendered Markdown view comments on lines that no hunk contains.
+      const outsideHunkComment = await encryptedRequest({
+        baseUrl,
+        body: {
+          body: "Outside every hunk.",
+          diffHash: currentTrackedFile.diffHash,
+          lineEnd: 500,
+          lineStart: 500,
+          path: currentTrackedFile.path,
+          reviewTargetId: workspaceAfterStale.reviewTarget.id,
+          side: "additions"
+        },
+        logicalMethod: "POST",
+        path: `/companion/v1/projects/${project.id}/comments`,
+        serverPublicKey: identity.serverPublicKey
+      });
+      expect(outsideHunkComment.plain.status).toBe(200);
+      expect(readComment(outsideHunkComment.plain.body)).toMatchObject({
+        lineEnd: 500,
+        lineStart: 500,
+        side: "additions"
+      });
+
       socket.close();
     } finally {
       await server.stop();

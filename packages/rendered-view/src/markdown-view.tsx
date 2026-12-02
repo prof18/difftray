@@ -1,5 +1,5 @@
 import type { Nodes, Table } from "mdast";
-import { useMemo, type ReactNode } from "react";
+import { Fragment, useMemo, type ReactNode } from "react";
 
 import { parseMarkdown, type MarkdownBlock } from "./markdown-blocks.js";
 import {
@@ -7,14 +7,26 @@ import {
   type MarkdownEntry,
   type MarkdownMarks
 } from "./markdown-diff.js";
+import { rangeIntersects, type LineRange } from "./patch-line-ranges.js";
 
 const LINK_SCHEMES = ["http:", "https:", "mailto:"];
 const HEADING_TAGS = ["h1", "h2", "h3", "h4", "h5", "h6"] as const;
 // Deeper nodes render as their plain text, so hostile nesting cannot overflow the stack.
 const MAX_RENDER_DEPTH = 64;
 
+export type MarkdownBlockRange = {
+  /** The new-side source lines whose comments show under this block. */
+  readonly coverEnd: number;
+  readonly coverStart: number;
+  readonly lineEnd: number;
+  readonly lineStart: number;
+};
+
 export type MarkdownViewProps = {
+  readonly highlightedRange?: LineRange | undefined;
   readonly marks?: MarkdownMarks | undefined;
+  readonly onBlockPress?: ((block: MarkdownBlockRange) => void) | undefined;
+  readonly renderBlockFooter?: ((block: MarkdownBlockRange) => ReactNode) | undefined;
   readonly text: string;
 };
 
@@ -23,7 +35,13 @@ type Context = {
   readonly depth: number;
 };
 
-export function MarkdownView({ marks, text }: MarkdownViewProps): ReactNode {
+export function MarkdownView({
+  highlightedRange,
+  marks,
+  onBlockPress,
+  renderBlockFooter,
+  text
+}: MarkdownViewProps): ReactNode {
   const document = useMemo(() => parseMarkdown(text), [text]);
   const oldText = marks?.kind === "patch" ? marks.oldText : undefined;
   const oldDocument = useMemo(
@@ -34,6 +52,7 @@ export function MarkdownView({ marks, text }: MarkdownViewProps): ReactNode {
     () => interleaveMarkdownBlocks(document, oldDocument, marks),
     [document, oldDocument, marks]
   );
+  const ranges = useMemo(() => blockRanges(entries), [entries]);
 
   return (
     <div className="rendered-view rendered-view--markdown">
@@ -42,29 +61,69 @@ export function MarkdownView({ marks, text }: MarkdownViewProps): ReactNode {
           entry.side === "old" && oldDocument !== undefined
             ? oldDocument.definitions
             : document.definitions;
+        const range = ranges.get(entry.block);
+        const footer = range === undefined ? null : (renderBlockFooter?.(range) ?? null);
         return (
-          <MarkdownBlockView
-            context={{ definitions, depth: 0 }}
-            entry={entry}
-            key={index}
-          />
+          <Fragment key={index}>
+            <MarkdownBlockView
+              context={{ definitions, depth: 0 }}
+              entry={entry}
+              onPress={
+                range === undefined || onBlockPress === undefined
+                  ? undefined
+                  : () => onBlockPress(range)
+              }
+              selected={
+                range !== undefined &&
+                highlightedRange !== undefined &&
+                rangeIntersects([highlightedRange], range.lineStart, range.lineEnd)
+              }
+            />
+            {footer === null ? null : (
+              <div className="rendered-view__block-footer">{footer}</div>
+            )}
+          </Fragment>
         );
       })}
     </div>
   );
 }
 
+/** Assigns every new-side source line to exactly one new-side block. */
+function blockRanges(
+  entries: readonly MarkdownEntry[]
+): ReadonlyMap<MarkdownBlock, MarkdownBlockRange> {
+  const blocks = entries
+    .filter((entry) => entry.side === "new")
+    .map((entry) => entry.block);
+  const ranges = new Map<MarkdownBlock, MarkdownBlockRange>();
+  blocks.forEach((block, index) => {
+    const next = blocks[index + 1];
+    ranges.set(block, {
+      coverEnd: next === undefined ? Number.MAX_SAFE_INTEGER : next.lineStart - 1,
+      coverStart: index === 0 ? 1 : block.lineStart,
+      lineEnd: block.lineEnd,
+      lineStart: block.lineStart
+    });
+  });
+  return ranges;
+}
+
 function MarkdownBlockView({
   context,
-  entry
+  entry,
+  onPress,
+  selected
 }: {
   readonly context: Context;
   readonly entry: MarkdownEntry;
+  readonly onPress: (() => void) | undefined;
+  readonly selected: boolean;
 }): ReactNode {
   const { block, change } = entry;
   const listClass = block.list === undefined ? "" : " rendered-view__block--list-item";
   const content = renderBlockContent(block, context);
-  if (change === "removed") {
+  if (entry.side === "old") {
     return (
       <div
         className={`rendered-view__block rendered-view__block--removed${listClass}`}
@@ -82,6 +141,19 @@ function MarkdownBlockView({
       data-line-start={block.lineStart}
       data-line-end={block.lineEnd}
       data-change={change ?? undefined}
+      data-selected={selected ? "true" : undefined}
+      onClick={onPress}
+      onKeyDown={
+        onPress === undefined
+          ? undefined
+          : (event) => {
+              if (event.key !== "Enter" && event.key !== " ") return;
+              event.preventDefault();
+              onPress();
+            }
+      }
+      role={onPress === undefined ? undefined : "button"}
+      tabIndex={onPress === undefined ? undefined : 0}
     >
       {content}
     </div>

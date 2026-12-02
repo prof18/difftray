@@ -519,6 +519,38 @@ async function checkRenderedViews(page, requestedUrls, setExpectFrameRefusals) {
   );
   assert(!markdown.xss, "Rendered Markdown must not run script");
 
+  const markdownView = page.locator(".rendered-view--markdown");
+  const blockComment = markdownView.locator(
+    '[data-comment-id="harness-markdown-comment"]'
+  );
+  await blockComment.waitFor({ timeout: 10_000 });
+  await blockComment.click();
+  await waitForSurfaceMessage(
+    page,
+    (message) =>
+      message.kind === "comment_tapped" &&
+      message.commentId === "harness-markdown-comment",
+    "rendered block comment tapped"
+  );
+
+  await markdownView.locator('.rendered-view__block[data-line-start="5"]').click();
+  const commentBar = page.getByRole("group", { name: "Comment selection" });
+  await commentBar.waitFor({ timeout: 10_000 });
+  await commentBar.getByRole("button", { name: "Comment", exact: true }).click();
+  await waitForSurfaceMessage(
+    page,
+    (message) =>
+      message.kind === "line_selected" &&
+      message.side === "additions" &&
+      message.lineStart === 5 &&
+      message.lineEnd === 5,
+    "rendered block selected"
+  );
+
+  // Sets a draft on additions line 4, a blank line the intro paragraph covers.
+  await page.getByRole("button", { name: /^Set draft/ }).click();
+  await markdownView.getByText("Draft comment").waitFor({ timeout: 10_000 });
+
   await page.getByRole("button", { name: /^Diff view/ }).click();
   await page
     .locator('.diff-surface[data-view-mode="diff"] diffs-container')

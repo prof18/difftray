@@ -142,7 +142,17 @@ export function createMarkdownFixtureShowFileMessage(): DiffSurfaceShowFileMessa
   oldLines[2] = "Intro paragraph.";
 
   return {
-    comments: [],
+    comments: [
+      fixtureComment({
+        body: "Markdown block comment",
+        diffHash: "harness-markdown",
+        id: "harness-markdown-comment",
+        lineEnd: 3,
+        lineStart: 3,
+        path: "docs/harness-plan.md",
+        side: "additions"
+      })
+    ],
     diffHash: "harness-markdown",
     kind: "show_file",
     newText: `${newLines.join("\n")}\n`,
@@ -327,10 +337,14 @@ function createFixtureShowFileMessage(): DiffSurfaceHostMessage {
 }
 
 function fixtureComment({
-  body = "Confirm the escaped HTML stays text-only."
-}: {
-  readonly body?: string;
-}): ReviewCommentView {
+  body = "Confirm the escaped HTML stays text-only.",
+  ...overrides
+}: Partial<
+  Pick<
+    ReviewCommentView,
+    "body" | "diffHash" | "id" | "lineEnd" | "lineStart" | "path" | "side"
+  >
+>): ReviewCommentView {
   return {
     body,
     createdAt: "2026-07-03T00:00:00.000Z",
@@ -346,6 +360,7 @@ function fixtureComment({
     lineStart: 4,
     path: "src/harness-fixture.ts",
     side: "additions",
-    updatedAt: "2026-07-03T00:00:00.000Z"
+    updatedAt: "2026-07-03T00:00:00.000Z",
+    ...overrides
   };
 }

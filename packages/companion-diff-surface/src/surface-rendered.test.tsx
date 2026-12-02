@@ -1,3 +1,4 @@
+import type { ReviewCommentView } from "@difftray/companion-protocol";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
@@ -96,6 +97,76 @@ describe("RenderedSurface", () => {
     });
     expect(hidden).not.toContain("diff-surface__path");
     expect(hidden).not.toContain("docs/a.md");
+  });
+});
+
+const FOUR_BLOCKS = "# Title\n\nFirst paragraph\nsecond line\n\n- one\n- two\n";
+
+function blockComment(overrides: Partial<ReviewCommentView>): ReviewCommentView {
+  return {
+    body: "Block comment body",
+    createdAt: "2026-12-01T00:00:00.000Z",
+    createdBy: { kind: "human" },
+    diffHash: "hash-1",
+    id: "comment-1",
+    lineEnd: 4,
+    lineStart: 3,
+    path: "docs/a.md",
+    side: "additions",
+    updatedAt: "2026-12-01T00:00:00.000Z",
+    ...overrides
+  };
+}
+
+function renderBlocks(overrides: Partial<DiffSurfaceAppState>): string {
+  return render({
+    newText: FOUR_BLOCKS,
+    oldText: FOUR_BLOCKS,
+    patch: "",
+    ...overrides
+  });
+}
+
+describe("RenderedSurface block comments", () => {
+  it("shows an additions comment after its block", () => {
+    const html = renderBlocks({ comments: [blockComment({})] });
+    const commentAt = html.indexOf('class="diff-surface__annotation"');
+    expect(commentAt).toBeGreaterThan(-1);
+    expect(html).toContain("Block comment body");
+    expect(html.indexOf("First paragraph")).toBeLessThan(commentAt);
+    expect(commentAt).toBeLessThan(html.indexOf('data-line-start="6"'));
+  });
+
+  it("ignores deletions comments and comments on another diff", () => {
+    const html = renderBlocks({
+      comments: [blockComment({ side: "deletions" }), blockComment({ diffHash: "other" })]
+    });
+    expect(html).not.toContain("Block comment body");
+  });
+
+  it("shows a comment on a blank line under the block that covers it", () => {
+    const html = renderBlocks({ comments: [blockComment({ lineEnd: 5, lineStart: 5 })] });
+    const commentAt = html.indexOf("Block comment body");
+    expect(html.indexOf("First paragraph")).toBeLessThan(commentAt);
+    expect(commentAt).toBeLessThan(html.indexOf('data-line-start="6"'));
+  });
+
+  it("highlights a draft and shows it after its last block", () => {
+    const html = renderBlocks({ draft: { lineEnd: 7, lineStart: 6, side: "additions" } });
+    expect(html.match(/data-selected="true"/g)).toHaveLength(2);
+    expect(html.indexOf("Draft comment")).toBeGreaterThan(
+      html.indexOf('data-line-start="7"')
+    );
+  });
+
+  it("keeps HTML files read-only", () => {
+    const html = render({
+      comments: [blockComment({ path: "a.html" })],
+      newText: "<p>x</p>",
+      path: "a.html",
+      status: "added"
+    });
+    expect(html).not.toContain('role="button"');
   });
 });
 

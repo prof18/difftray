@@ -106,3 +106,13 @@
   height: 100%;
   width: 100%;
 }
+.rendered-view__block[role="button"] {
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+.rendered-view__block[data-selected="true"] {
+  background: var(--rendered-view-selection);
+}
+.rendered-view__block-footer {
+  padding: 2px 0 6px 16px;
+}

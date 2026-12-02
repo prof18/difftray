@@ -3,7 +3,8 @@ import { parseFeedbackExcerpt } from "@difftray/core";
 import {
   captureCommentExcerpt,
   captureFileCommentExcerpt,
-  captureNoteExcerpt
+  captureNoteExcerpt,
+  lineExcerptJson
 } from "./feedback-excerpt-capture.js";
 
 const textDiff = {
@@ -194,5 +195,26 @@ describe("captureNoteExcerpt", () => {
         () => Promise.resolve(null)
       )
     ).toBeNull();
+  });
+});
+
+describe("lineExcerptJson", () => {
+  it("builds the excerpt of a line outside every hunk from the full new text", () => {
+    const lines = Array.from({ length: 30 }, (_, index) => `line ${String(index + 1)}`);
+    const content = {
+      kind: "text" as const,
+      newText: `${lines.join("\n")}\n`,
+      oldText: `${["changed", ...lines.slice(1)].join("\n")}\n`,
+      patch: "diff --git a/f b/f\n@@ -1 +1 @@\n-changed\n+line 1\n"
+    };
+
+    const excerpt = lineExcerptJson(content, {
+      lineEnd: 20,
+      lineStart: 20,
+      side: "additions"
+    });
+
+    expect(excerpt).not.toBeNull();
+    expect(JSON.stringify(JSON.parse(excerpt ?? "null"))).toContain("line 20");
   });
 });

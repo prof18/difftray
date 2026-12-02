@@ -1,8 +1,8 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { MarkdownMarks } from "./markdown-diff.js";
-import { MarkdownView } from "./markdown-view.js";
+import { MarkdownView, type MarkdownBlockRange } from "./markdown-view.js";
 
 const NEW = "# Title\n\nFirst paragraph\nsecond line\n\n- one\n- two\n";
 const OLD = "# Title\n\nOld paragraph\n\n- one\n- two\n";
@@ -150,4 +150,73 @@ describe("MarkdownView", () => {
     const html = render(`${">".repeat(2_500)} deep text\n`);
     expect(html).toContain("deep text");
   });
+
+  it("adds no interaction without the new props", () => {
+    const html = render(NEW);
+    expect(html).not.toContain('role="button"');
+    expect(html).not.toContain("data-selected");
+    expect(html).not.toContain("rendered-view__block-footer");
+  });
+
+  it("highlights the blocks in a range", () => {
+    const html = renderToStaticMarkup(
+      <MarkdownView highlightedRange={{ end: 7, start: 6 }} text={NEW} />
+    );
+    const selected = blockWrappers(html).filter((wrapper) =>
+      wrapper.includes('data-selected="true"')
+    );
+    expect(selected).toHaveLength(2);
+    expect(
+      selected.every((wrapper) => wrapper.includes("rendered-view__block--list-item"))
+    ).toBe(true);
+  });
+
+  it("makes only new-side blocks pressable", () => {
+    const footer = vi.fn(() => null);
+    const html = renderToStaticMarkup(
+      <MarkdownView
+        marks={MARKS}
+        onBlockPress={() => undefined}
+        renderBlockFooter={footer}
+        text={NEW}
+      />
+    );
+    for (const wrapper of blockWrappers(html)) {
+      if (wrapper.includes('data-change="removed"')) {
+        expect(wrapper).not.toContain("role=");
+        expect(wrapper).not.toContain("tabindex");
+      } else {
+        expect(wrapper).toContain('role="button"');
+        expect(wrapper).toContain('tabindex="0"');
+      }
+    }
+    expect(footer).toHaveBeenCalledTimes(4);
+  });
+
+  it("renders a footer after its block with the block's cover range", () => {
+    const ranges: MarkdownBlockRange[] = [];
+    const html = renderToStaticMarkup(
+      <MarkdownView
+        renderBlockFooter={(block) => {
+          ranges.push(block);
+          return block.lineStart === 3 ? "F" : null;
+        }}
+        text={NEW}
+      />
+    );
+    expect(ranges.map((range) => [range.coverStart, range.coverEnd])).toEqual([
+      [1, 2],
+      [3, 5],
+      [6, 6],
+      [7, Number.MAX_SAFE_INTEGER]
+    ]);
+    expect(html.match(/rendered-view__block-footer/g)).toHaveLength(1);
+    expect(html).toMatch(
+      /data-line-start="3" data-line-end="4"[^>]*><p>First paragraph\nsecond line<\/p><\/div><div class="rendered-view__block-footer">F<\/div>/
+    );
+  });
 });
+
+function blockWrappers(html: string): string[] {
+  return html.match(/<div class="rendered-view__block[^"]*"[^>]*>/g) ?? [];
+}

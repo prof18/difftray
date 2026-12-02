@@ -70,7 +70,12 @@ function render(): void {
       theme={state.theme}
     />
   ) : source ? (
-    <RenderedSurface source={source} state={state} />
+    <RenderedSurface
+      key={`${state.path}:${state.diffHash}`}
+      onSurfaceMessage={postMessage}
+      source={source}
+      state={state}
+    />
   ) : (
     <DiffSurfaceApp onSurfaceMessage={postMessage} state={state} />
   );

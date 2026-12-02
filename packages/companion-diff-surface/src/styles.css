@@ -694,3 +694,11 @@ body {
   height: auto;
   min-height: 0;
 }
+
+.diff-surface--rendered {
+  --rendered-view-selection: var(--diff-selection);
+}
+
+.diff-surface--rendered[data-has-selection="true"] {
+  padding-bottom: 96px;
+}
