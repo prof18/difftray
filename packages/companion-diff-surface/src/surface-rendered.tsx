@@ -43,9 +43,10 @@ export function RenderedSurface({
   const sourceLines = useMemo(() => source.text.split(/\r?\n/), [source.text]);
   const annotations = useMemo(
     () =>
-      surfaceCommentAnnotations({ comments, diffHash, draft, path }).filter(
-        (annotation) => annotation.side === "additions"
-      ),
+      // Sorted by line, so each block finds its comments by binary search.
+      surfaceCommentAnnotations({ comments, diffHash, draft, path })
+        .filter((annotation) => annotation.side === "additions")
+        .sort((left, right) => left.lineNumber - right.lineNumber),
     [comments, diffHash, draft, path]
   );
 
@@ -80,11 +81,16 @@ export function RenderedSurface({
   }
 
   function renderBlockFooter(block: MarkdownBlockRange): ReactNode {
-    const shown = annotations.filter(
-      (annotation) =>
-        annotation.lineNumber >= block.coverStart &&
-        annotation.lineNumber <= block.coverEnd
-    );
+    const shown: typeof annotations = [];
+    for (
+      let index = firstAnnotationAtOrAfter(annotations, block.coverStart);
+      index < annotations.length;
+      index += 1
+    ) {
+      const annotation = annotations[index];
+      if (annotation === undefined || annotation.lineNumber > block.coverEnd) break;
+      shown.push(annotation);
+    }
     if (shown.length === 0) return null;
     return shown.map((annotation) => (
       <SurfaceAnnotation
@@ -176,4 +182,21 @@ export function RenderedSurface({
       ) : null}
     </div>
   );
+}
+
+function firstAnnotationAtOrAfter(
+  annotations: readonly { readonly lineNumber: number }[],
+  line: number
+): number {
+  let low = 0;
+  let high = annotations.length;
+  while (low < high) {
+    const middle = (low + high) >> 1;
+    if ((annotations[middle]?.lineNumber ?? Number.POSITIVE_INFINITY) < line) {
+      low = middle + 1;
+    } else {
+      high = middle;
+    }
+  }
+  return low;
 }

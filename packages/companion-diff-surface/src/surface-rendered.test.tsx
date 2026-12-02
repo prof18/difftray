@@ -151,6 +151,22 @@ describe("RenderedSurface block comments", () => {
     expect(commentAt).toBeLessThan(html.indexOf('data-line-start="6"'));
   });
 
+  it("shows each comment under the block that covers its last line", () => {
+    const html = renderBlocks({
+      comments: [
+        blockComment({ body: "On the list", id: "c-7", lineEnd: 7, lineStart: 6 }),
+        blockComment({ body: "On the title", id: "c-1", lineEnd: 1, lineStart: 1 }),
+        blockComment({ body: "On the paragraph", id: "c-4", lineEnd: 4, lineStart: 3 })
+      ]
+    });
+    const at = (text: string): number => html.indexOf(text);
+    expect(at("On the title")).toBeGreaterThan(at("<h1>"));
+    expect(at("On the title")).toBeLessThan(at("First paragraph"));
+    expect(at("On the paragraph")).toBeGreaterThan(at("First paragraph"));
+    expect(at("On the paragraph")).toBeLessThan(at('data-line-start="6"'));
+    expect(at("On the list")).toBeGreaterThan(at('data-line-start="7"'));
+  });
+
   it("highlights a draft and shows it after its last block", () => {
     const html = renderBlocks({ draft: { lineEnd: 7, lineStart: 6, side: "additions" } });
     expect(html.match(/data-selected="true"/g)).toHaveLength(2);
