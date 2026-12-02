@@ -23,6 +23,8 @@ packages/
   storage/                  SQLite schema, migrations and stores
   companion-protocol/       shared wire types and validation for the phone app
   companion-diff-surface/   single-file WebView diff renderer for the phone app
+  rendered-view/            Markdown and sealed-HTML rendering for Markdown and
+                            HTML files, shared by the desktop and the phone
 integrations/
   agents/                   the agent skill the app bundles and installs
 ```
@@ -232,6 +234,22 @@ highlighting uses a bounded worker pool. Inactive repository tabs must not mount
 hidden diff viewers.
 
 See [Decision 0024](decisions/0024-diffs-rendering-engine.md).
+
+`packages/rendered-view` draws the rendered view of Markdown and HTML files. The
+desktop renderer loads it lazily for its rendered pane, and the phone diff surface
+bundles it. A diff renders as text. A Markdown file can render as React elements
+built from its mdast syntax tree: no HTML from the file is injected, raw HTML in the
+file shows as text, images are not loaded and links do not navigate; added blocks
+carry the addition colour, and when the old text is available, removed blocks show
+inline from the old side with the deletion colour. An HTML file can render as a static page in a frame with an empty
+`sandbox` attribute, whose document starts with the policy
+`default-src 'none'; style-src 'unsafe-inline'; img-src data:`. Scripts do not run,
+remote or relative resources do not load, and the frame makes no HTTP request. Links
+cannot navigate because the host policy has `frame-src 'none'`; CSS also makes most
+links unclickable. The phone bundle carries its own policy that allows only the
+SHA-256 hash of its inline script and has `frame-src 'none'`, and the desktop policy
+has `frame-src 'none'`.
+See [Decision 0051](decisions/0051-rendered-file-views.md).
 
 ## Styling Architecture
 

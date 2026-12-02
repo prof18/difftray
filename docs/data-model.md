@@ -373,6 +373,8 @@ repositories:
 - `default_diff_mode`
 - `show_generated_files`
 - `hide_whitespace_only_changes`
+- `render_matching_files`: open Markdown and HTML files rendered, `1` or `0`,
+  default `0`
 - `auto_collapse_hunks_over`
 - `notify_on_drift`
 - `review_reset_trigger`

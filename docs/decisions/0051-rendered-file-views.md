@@ -23,8 +23,8 @@ promised that file content stays inert.
    `[image]` without alt text, and are never loaded. Links whose URL starts with
    `http:`, `https:` or `mailto:` show as link-styled text with the URL in a tooltip;
    no link navigates. Changes show like a rich diff: added blocks get the addition
-   colour bar, and removed blocks render inline from the old side at their old
-   position with the deletion colour. An added file shows every block as added, and
+   colour bar, and when the old text is available, removed blocks render inline from
+   the old side at the place the patch removed them, with the deletion colour. An added file shows every block as added, and
    a deleted file shows every block as removed.
 3. HTML renders the same side as a static page inside a frame with an empty
    `sandbox` attribute and `srcdoc`. The frame document starts with the policy
@@ -33,10 +33,10 @@ promised that file content stays inert.
    not, and the frame makes no HTTP request. Links inside the frame cannot navigate:
    the host policy has `frame-src 'none'`, and CSS also makes most links
    unclickable. HTML files get no change marks.
-4. The HTML rendered view is read-only. Comments on an HTML file are written in the
-   raw diff.
-5. On the phone, a tap on a new-side Markdown block starts a comment on that block's
-   source lines through the existing line comment messages. Removed blocks, and
+4. The HTML rendered view is read-only. Line comments on an HTML file are written in
+   the raw diff; file comments stay available.
+5. On the phone, a tap on a new-side Markdown block selects it, and Comment starts a
+   comment on that block's source lines through the existing line comment messages. Removed blocks, and
    every block of a deleted file, take no comment. The desktop rendered pane is
    read-only in this version.
 6. A toggle button shows only for matching files: in the phone diff header and
@@ -46,7 +46,8 @@ promised that file content stays inert.
    synced, and the companion protocol does not change.
 8. The feature is free. It is not part of Difftray Pro.
 9. The phone ships first. The desktop follows without any protocol coupling.
-10. The UI states the limits quietly: the phone button's accessibility hint is
+10. The UI states the limits quietly: the accessibility hint of the phone's header
+    and split-toolbar "Show rendered view" button is
     "Shows a static preview without scripts or linked files.", the phone shows the
     muted line "Static preview: scripts and linked files are not loaded." above an
     HTML frame, and the desktop button's tooltip is "Show rendered view (static: no
@@ -70,7 +71,13 @@ promised that file content stays inert.
   Markdown renders slowly: in Node, parsing 50,000 list items took 1.6 s and 20,000
   nested brackets took 2.3 s, and a phone is slower.
 - Files over the 2 MB snapshot limit have no rendered view.
-- A comment on an unchanged Markdown line is stored and reported, and the raw diff
-  shows it only after the reviewer expands the collapsed lines around it.
+- A comment on an unchanged Markdown line is stored and reported. When that line lies
+  in collapsed context, the raw diff shows the comment only after the reviewer
+  expands the lines around it.
 - The Markdown parser adds three runtime dependencies to the phone bundle and the
-  desktop renderer, about 84 KB minified (24 KB gzip).
+  desktop renderer: with the view code, about 91 KB minified (26 KB gzip). The
+  desktop loads it lazily, the first time a file is shown rendered, so it stays out
+  of the renderer's startup bundle.
+- Markdown nested deeper than 64 levels renders as plain text, and when the parser
+  runs out of stack (for example on thousands of nested blockquote markers) the file
+  shows its source as one code block.

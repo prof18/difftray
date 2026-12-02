@@ -125,6 +125,23 @@ canonical diff. A whitespace-only file shows "Only whitespace changed"; a file w
 full snapshots, or with comments on whitespace-only lines, shows its canonical diff
 with a note. See [Decision 0045](decisions/0045-ignore-whitespace-display.md).
 
+Markdown (`.md`, `.markdown`) and HTML (`.html`, `.htm`) files also have a rendered
+view once their diff and the text of the shown side have loaded; the raw diff stays
+the default. The toolbar button switches the selected file: an eye whose tooltip says
+the view is static, with no scripts or linked files, and in the rendered view a code
+icon labelled "Show diff". "Open Markdown and HTML files rendered" (Settings → Review)
+opens every such file rendered. A per-file choice wins over the setting until the
+window closes. The pane
+is read-only and draws the new side, or the old side of a deleted file. Markdown
+renders without raw HTML (shown as text), images (shown as `[image: alt]`) or
+navigating links; added blocks carry the addition colour, and when the old text is
+available, removed blocks show inline from the old side with the deletion colour. HTML renders as a static page in
+a sealed frame where scripts, linked files and forms do nothing; it has no change
+marks. The side-focus control is hidden while a file is rendered, and line comments
+stay in the diff. Files over the 2 MB snapshot limit, or whose text was not loaded, have no rendered
+view. See
+[Decision 0051](decisions/0051-rendered-file-views.md).
+
 A file whose patch or old/new text exceeds 2 MB (`maxPatchBytesPerFile` in
 `packages/git/src/git-command.ts`, `maxTextSnapshotBytes` in
 `packages/git/src/git-diff-content.ts`) shows a summary instead of the full diff.
@@ -225,3 +242,6 @@ only), and action rows use neutral icons, keeping colour for change type and rev
 state. Single-key shortcuts do not fire while a button or field has focus. Refresh,
 project switching and diff-mode switching are available from visible controls and
 the palette. The View menu lists Go to File… (`Cmd+P`) and Filter Files (`Cmd+F`).
+View → Toggle Rendered View switches the selected Markdown or HTML file between the
+diff and the rendered view when the file has one, and does nothing otherwise; it has
+no shortcut.

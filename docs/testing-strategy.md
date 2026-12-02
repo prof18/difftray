@@ -80,6 +80,9 @@ Cover:
 - file-list filter matching, clearing, and the no-match state
 - file-list collapse/expand shortcut
 
+Hostile Markdown and HTML fixtures for the rendered view are tested in
+`packages/rendered-view`.
+
 ### Main Process And IPC Tests
 
 Cover security-sensitive service boundaries.
@@ -173,6 +176,10 @@ Visual verification should include:
 - exercising the relevant interaction
 - capturing or inspecting screenshots
 - checking that the UI is not blank, clipped, overlapped, unreadable, or obviously broken
+
+The visual smoke test also opens a Markdown file and an HTML file in the rendered
+view and asserts that the HTML fixture's scripts do not run and that nothing requests
+its remote or relative resources.
 
 Viewport/window coverage should match the change. For broad layout changes, check at least:
 
