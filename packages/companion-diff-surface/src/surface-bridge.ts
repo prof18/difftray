@@ -119,6 +119,8 @@ export type DiffSurfaceMessage =
       readonly kind: "comment_tapped";
     }
   | {
+      /** The file the error is about; the host can show another file by then. */
+      readonly diffHash?: string;
       readonly kind: "error";
       readonly message: string;
     };

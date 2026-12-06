@@ -74,7 +74,10 @@ working-tree edit has no blob, and Git collects unreachable blobs.
   diff.
 - The since-review diff is parsed with a time bound of 1000 ms, on the desktop and in
   the phone's diff surface. When the bound is hit, the switch disappears for that file
-  and the full diff shows. The full diff keeps its unbounded parse.
+  and the full diff shows. The full diff keeps its unbounded parse. The surface's
+  `read_only_diff_unavailable` error names the failed file by `diffHash`, so an error
+  that arrives after the phone moved on does not hide the next file's view. The field
+  is optional on `error`, and the bridge version stays 1.
 
 ## Consequences
 

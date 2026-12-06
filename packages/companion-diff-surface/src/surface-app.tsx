@@ -181,7 +181,11 @@ export function DiffSurfaceApp({
 
   useEffect(() => {
     if (readOnly && model.kind === "fallback" && model.whitespaceOnly !== true) {
-      onSurfaceMessage?.({ kind: "error", message: readOnlyParseFailedMessage });
+      onSurfaceMessage?.({
+        diffHash: state.diffHash,
+        kind: "error",
+        message: readOnlyParseFailedMessage
+      });
     }
     // The host is told once per file state, not on every callback change.
   }, [readOnly, state.diffHash, model]);

@@ -72,6 +72,7 @@ describe("read-only diff surface", () => {
     });
 
     expect(onSurfaceMessage).toHaveBeenCalledExactlyOnceWith({
+      diffHash: "hash-1",
       kind: "error",
       message: "read_only_diff_unavailable"
     });
