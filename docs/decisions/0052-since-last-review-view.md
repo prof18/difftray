@@ -31,10 +31,10 @@ working-tree edit has no blob, and Git collects unreachable blobs.
   saved text, the view still shows, with the note "The base also changed since your
   review, so upstream changes can be mixed in."
 - There is no new file state. Amber files with a saved text get the switch
-  "Full diff | Since review": in the desktop diff toolbar, and in the phone's diff
-  options sheet after "Ignore whitespace". The view opens on "Since review"; the last
-  choice is remembered without a Settings entry. Binary, oversized, symlink,
-  submodule, mode-only and deleted files get no switch.
+  "Full diff | Since review": on the desktop in a row under the diff toolbar, next to
+  the notice, and in the phone's diff options sheet after "Ignore whitespace". The view
+  opens on "Since review"; the last choice is remembered without a Settings entry.
+  Binary, oversized, symlink, submodule, mode-only and deleted files get no switch.
 - The since-review view accepts no new line or file comments and shows "Changes since
   your last review. Switch to Full diff to comment." Marking reviewed from it sends
   the workspace file's diff hash, never a value derived from the since-review render.
@@ -78,6 +78,11 @@ working-tree edit has no blob, and Git collects unreachable blobs.
   `read_only_diff_unavailable` error names the failed file by `diffHash`, so an error
   that arrives after the phone moved on does not hide the next file's view. The field
   is optional on `error`, and the bridge version stays 1.
+- The desktop switch was first built into the toolbar. Below 780 px it had to shorten
+  its names to "Full | Since", which did not explain themselves, and the full names
+  pushed the file name out. The row has the width for them and leaves the toolbar as it
+  was. It costs one line of height on files that offer the switch, and it stays in
+  "Full diff" so the way back is in the same place.
 
 ## Consequences
 

@@ -11,11 +11,11 @@ import {
 } from "lucide-react";
 
 import styles from "./diff-toolbar.module.css";
-import { fileCommentDisabledTitle, type SinceReviewView } from "./since-review.js";
 import { type DiffSideFocus } from "./diffs-renderer.js";
 import { ChangeTypeTile, ReviewStateGlyph } from "./file-state.js";
 import type { DiffViewMode } from "./rendered-view-state.js";
 import { classList, reviewState, splitPath, type DiffMode } from "./review-view-model.js";
+import { fileCommentDisabledTitle, type SinceReviewView } from "./since-review.js";
 
 export function DiffToolbar({
   commentCount,
@@ -28,7 +28,6 @@ export function DiffToolbar({
   onCopyCommentsReport,
   onDiffSideFocusChange,
   onOpenEditor,
-  onSinceReviewViewChange,
   onStartFileComment,
   onToggleReviewed,
   onToggleViewMode,
@@ -48,7 +47,6 @@ export function DiffToolbar({
   readonly onCopyCommentsReport: () => void;
   readonly onDiffSideFocusChange: (sideFocus: DiffSideFocus) => void;
   readonly onOpenEditor: () => void;
-  readonly onSinceReviewViewChange?: (view: SinceReviewView) => void;
   readonly onStartFileComment: () => void;
   readonly onToggleReviewed: () => void;
   readonly onToggleViewMode: () => void;
@@ -103,41 +101,6 @@ export function DiffToolbar({
         </div>
       </div>
       <div className={styles.diffActions}>
-        {sinceReviewView ? (
-          <>
-            <div
-              className={styles.diffSideSegmented}
-              role="group"
-              aria-label="Changes shown"
-            >
-              <button
-                aria-label="Full diff"
-                data-active={sinceReviewView === "full"}
-                disabled={disabled}
-                onClick={() => {
-                  onSinceReviewViewChange?.("full");
-                }}
-                type="button"
-              >
-                <span className={styles.sinceLabelLong}>Full diff</span>
-                <span className={styles.sinceLabelShort}>Full</span>
-              </button>
-              <button
-                aria-label="Since review"
-                data-active={sinceReviewView === "since"}
-                disabled={disabled}
-                onClick={() => {
-                  onSinceReviewViewChange?.("since");
-                }}
-                type="button"
-              >
-                <span className={styles.sinceLabelLong}>Since review</span>
-                <span className={styles.sinceLabelShort}>Since</span>
-              </button>
-            </div>
-            <span className={classList(styles.verticalDivider, styles.sinceDivider)} />
-          </>
-        ) : null}
         {showSideFocusControls ? (
           <>
             <div
@@ -275,6 +238,54 @@ export function DiffToolbar({
           <kbd>R</kbd>
         </button>
       </div>
+    </div>
+  );
+}
+
+/** The row under the toolbar of a file that can show the changes since its review. */
+export function SinceReviewBar({
+  disabled,
+  notice,
+  onViewChange,
+  view
+}: {
+  readonly disabled: boolean;
+  /** Set while the since-review diff is drawn. */
+  readonly notice?: string;
+  readonly onViewChange: (view: SinceReviewView) => void;
+  readonly view: SinceReviewView;
+}): React.JSX.Element {
+  return (
+    <div className={styles.sinceReviewBar}>
+      <div className={styles.diffSideSegmented} role="group" aria-label="Changes shown">
+        <button
+          aria-pressed={view === "full"}
+          data-active={view === "full"}
+          disabled={disabled}
+          onClick={() => {
+            onViewChange("full");
+          }}
+          type="button"
+        >
+          Full diff
+        </button>
+        <button
+          aria-pressed={view === "since"}
+          data-active={view === "since"}
+          disabled={disabled}
+          onClick={() => {
+            onViewChange("since");
+          }}
+          type="button"
+        >
+          Since review
+        </button>
+      </div>
+      {notice ? (
+        <p className={styles.sinceReviewNotice} role="status">
+          {notice}
+        </p>
+      ) : null}
     </div>
   );
 }

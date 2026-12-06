@@ -2060,11 +2060,19 @@ async function expectSinceReviewView(app, window) {
     fullPage: true,
     path: path.join(artifactsDir, "desktop-since-review.png")
   });
+  await captureDarkVariant(window, "desktop-since-review");
   await captureNarrowVariant(app, window, "desktop-since-review");
-  await expectSinceReviewToolbarFits(app, window, group);
+  await expectSinceReviewFits(app, window, group);
 
   await window.getByRole("button", { name: "Full diff" }).click();
   await window.getByText(sinceReviewNotice).waitFor({ state: "hidden", timeout: 10_000 });
+  await group.waitFor({ timeout: 10_000 });
+  await expectRenderedDiffText(window, "again");
+  await window.screenshot({
+    fullPage: true,
+    path: path.join(artifactsDir, "desktop-since-review-full-diff.png")
+  });
+  await captureDarkVariant(window, "desktop-since-review-full-diff");
   await window.getByRole("button", { name: "Comment on file" }).click();
   const fileComment = window.getByRole("textbox", { name: "File comment" });
   await fileComment.waitFor({ timeout: 10_000 });
@@ -2110,8 +2118,11 @@ async function expectSinceReviewView(app, window) {
   await expectSelectedFile(window, "schema.generated.ts");
 }
 
-// The toolbar must not overflow at the narrow window with either file pane width.
-async function expectSinceReviewToolbarFits(app, window, group) {
+// At the narrow window with either file pane width, the toolbar and the row under it
+// must not overflow, and the file name, status pill and review button stay visible.
+// A 450 px file pane leaves no room for the whole pill: it is cut, never drawn over the
+// actions.
+async function expectSinceReviewFits(app, window, group) {
   const bounds = await app.evaluate(({ BrowserWindow }) => {
     const mainWindow = BrowserWindow.getAllWindows()[0];
 
@@ -2123,29 +2134,71 @@ async function expectSinceReviewToolbarFits(app, window, group) {
     mainWindow.setSize(900, original.height);
     return original;
   });
-  await window.waitForTimeout(250);
-  const measure = () =>
-    group.evaluate((element) => {
-      const bar = element.parentElement?.parentElement;
-      return { client: bar?.clientWidth ?? 0, scroll: bar?.scrollWidth ?? 0 };
+  const measurements = {};
+
+  for (const paneWidth of [450, 340, 220]) {
+    await resizeFilePane(window, paneWidth);
+    await window.waitForTimeout(250);
+    measurements[paneWidth] = await group.evaluate((element) => {
+      const row = element.parentElement;
+      const toolbar = row?.previousElementSibling;
+      const size = (box) => ({ client: box?.clientWidth, scroll: box?.scrollWidth });
+      const shown = (selector) => {
+        const target = toolbar?.querySelector(selector);
+        if (!target) return 0;
+        let { left, right } = target.getBoundingClientRect();
+        const full = right - left;
+        for (let box = target.parentElement; box; box = box.parentElement) {
+          const clip = box.getBoundingClientRect();
+          if (getComputedStyle(box).overflowX !== "visible" || box === toolbar) {
+            left = Math.max(left, clip.left);
+            right = Math.min(right, clip.right);
+          }
+        }
+        const cut = target.scrollWidth - target.clientWidth;
+        return full === 0 ? 0 : (right - left) / (full + Math.max(0, cut));
+      };
+      const title = toolbar?.querySelector('[class*="diffTitleBlock"]');
+      return {
+        titleSpills:
+          !title ||
+          (title.scrollWidth > title.clientWidth &&
+            getComputedStyle(title).overflowX === "visible"),
+        fileName: shown('[class*="diffFileName"]'),
+        pill: shown('[class*="diffChangedPill"]'),
+        reviewButton: shown('[aria-label="Mark reviewed"]'),
+        row: size(row),
+        toolbar: size(toolbar)
+      };
     });
-  const pane220 = await measure();
-  await resizeFilePane(window, 340);
-  await window.waitForTimeout(250);
-  const pane340 = await measure();
-  await resizeFilePane(window, 220);
+    if (paneWidth === 340) {
+      await window.screenshot({
+        fullPage: true,
+        path: path.join(artifactsDir, "desktop-since-review-wide-file-pane.png")
+      });
+    }
+  }
+
   await app.evaluate(({ BrowserWindow }, original) => {
     BrowserWindow.getAllWindows()[0]?.setBounds(original);
   }, bounds);
   await window.waitForTimeout(250);
-  if (pane220.scroll > pane220.client || pane340.scroll > pane340.client) {
-    throw new Error(
-      `Since-review toolbar overflows at 900 px: file pane 220 scroll ${String(pane220.scroll)} client ${String(pane220.client)}, file pane 340 scroll ${String(pane340.scroll)} client ${String(pane340.client)}`
-    );
+  const summary = JSON.stringify(measurements);
+  console.log(`since-review fit at 900 px: ${summary}`);
+
+  for (const [paneWidth, measured] of Object.entries(measurements)) {
+    const { fileName, pill, reviewButton, row, titleSpills, toolbar } = measured;
+    if (
+      titleSpills ||
+      row.scroll > row.client ||
+      toolbar.scroll > toolbar.client ||
+      // The toolbar shortens a file name with an ellipsis before it cuts anything else.
+      (paneWidth !== "450" && (fileName < 0.5 || pill < 0.99)) ||
+      reviewButton < 0.99
+    ) {
+      throw new Error(`Since-review header does not fit at 900 px: ${summary}`);
+    }
   }
-  console.log(
-    `since-review toolbar fit: pane 220 ${String(pane220.scroll)}/${String(pane220.client)}, pane 340 ${String(pane340.scroll)}/${String(pane340.client)}`
-  );
 }
 
 async function captureNarrowVariant(app, window, name) {

@@ -31,7 +31,7 @@ import {
   type DiffScrollPosition
 } from "./diff-scroll-state.js";
 import { DiffSurface } from "./diff-surface.js";
-import { DiffLoadingState, DiffToolbar } from "./diff-toolbar.js";
+import { DiffLoadingState, DiffToolbar, SinceReviewBar } from "./diff-toolbar.js";
 import {
   renderedViewOverrideKey,
   renderedViewSourceForFile,
@@ -4600,9 +4600,6 @@ export function App(): React.JSX.Element {
                     onOpenEditor={() => {
                       void openFileInEditor();
                     }}
-                    onSinceReviewViewChange={(view) => {
-                      void persistAppSettings({ showSinceReview: view === "since" });
-                    }}
                     onStartFileComment={() => {
                       if (sinceReviewView === "since") {
                         return;
@@ -4625,6 +4622,16 @@ export function App(): React.JSX.Element {
                     {...(sinceReviewView ? { sinceReviewView } : {})}
                     viewMode={selectedViewMode}
                   />
+                  {sinceReviewView ? (
+                    <SinceReviewBar
+                      disabled={loadState === "loading" || !selectedFile.diffLoaded}
+                      {...(sinceNotice ? { notice: sinceNotice } : {})}
+                      onViewChange={(view) => {
+                        void persistAppSettings({ showSinceReview: view === "since" });
+                      }}
+                      view={sinceReviewView}
+                    />
+                  ) : null}
                   {sinceReviewView === "since" ? null : (
                     <>
                       <OutdatedComments
@@ -4681,7 +4688,6 @@ export function App(): React.JSX.Element {
                       ignoreWhitespace={appSettings.hideWhitespaceOnlyChanges}
                       key={`${selectedDiffScrollKey ?? selectedFile.diffHash}:since`}
                       newText={sinceDiff.newText}
-                      {...(sinceNotice ? { notice: sinceNotice } : {})}
                       oldText={sinceDiff.oldText}
                       patch={sinceDiff.patch}
                       pendingCommentSave={commentSavePending}

@@ -61,7 +61,6 @@ export function DiffSurface({
   filePath,
   ignoreWhitespace,
   newText,
-  notice,
   oldText,
   loadImage,
   onCancelComment,
@@ -95,8 +94,6 @@ export function DiffSurface({
   readonly filePath: string;
   readonly ignoreWhitespace: boolean;
   readonly newText: string | undefined;
-  /** A status line above the diff, such as the since-review notice. */
-  readonly notice?: string;
   readonly oldText: string | undefined;
   readonly loadImage?: (side: FileImageSide) => Promise<FileImageView | null>;
   readonly onCancelComment: () => void;
@@ -301,11 +298,6 @@ export function DiffSurface({
 
   return (
     <>
-      {notice ? (
-        <p className={styles.diffWhitespaceNotice} role="status">
-          {notice}
-        </p>
-      ) : null}
       {whitespaceDisplay?.notice ? (
         <p className={styles.diffWhitespaceNotice} role="status">
           {whitespaceNoticeText[whitespaceDisplay.notice]}

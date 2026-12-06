@@ -1,7 +1,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
-import { DiffLoadingState, DiffToolbar } from "./diff-toolbar.js";
+import { DiffLoadingState, DiffToolbar, SinceReviewBar } from "./diff-toolbar.js";
 
 describe("diff toolbar components", () => {
   it("renders selected file metadata and enabled split-diff controls", () => {
@@ -192,7 +192,7 @@ describe("diff toolbar components", () => {
     ).toContain('aria-hidden="true"');
   });
 
-  it("shows the since-review switch only when it is offered", () => {
+  it("turns file comments off in the since-review view and holds no switch", () => {
     const toolbar = (sinceReviewView?: "full" | "since") =>
       renderToStaticMarkup(
         <DiffToolbar
@@ -206,7 +206,6 @@ describe("diff toolbar components", () => {
           onCopyCommentsReport={vi.fn()}
           onDiffSideFocusChange={vi.fn()}
           onOpenEditor={vi.fn()}
-          onSinceReviewViewChange={vi.fn()}
           onStartFileComment={vi.fn()}
           onToggleReviewed={vi.fn()}
           onToggleViewMode={vi.fn()}
@@ -218,19 +217,36 @@ describe("diff toolbar components", () => {
         />
       );
 
-    expect(toolbar()).not.toContain('aria-label="Changes shown"');
-    const html = toolbar("since");
-    expect(html).toContain('aria-label="Changes shown"');
-    expect(html).toContain('aria-label="Full diff"');
-    expect(html).toContain('aria-label="Since review"');
-    expect(html).toContain(">Full diff<");
-    expect(html).toContain(">Since review<");
-    expect(html).toContain(">Full<");
-    expect(html).toContain(">Since<");
-    expect(html).toMatch(/aria-label="Since review" data-active="true"/);
-    expect(html).toMatch(
+    expect(toolbar("since")).toMatch(
       /<button aria-label="Comment on file"[^>]*disabled=""[^>]*title="Switch to Full diff to comment"/
     );
+    expect(toolbar("since")).not.toContain('aria-label="Changes shown"');
+    expect(toolbar("full")).toBe(toolbar());
+  });
+
+  it("names both views in full and marks the active one", () => {
+    const html = renderToStaticMarkup(
+      <SinceReviewBar
+        disabled={false}
+        notice="x-notice"
+        onViewChange={vi.fn()}
+        view="since"
+      />
+    );
+
+    expect(html).toContain('role="group" aria-label="Changes shown"');
+    expect(html).toMatch(/<button aria-pressed="false"[^>]*>Full diff<\/button>/);
+    expect(html).toMatch(/<button aria-pressed="true"[^>]*>Since review<\/button>/);
+    expect(html).toMatch(/<p[^>]*role="status"[^>]*>x-notice<\/p>/);
+  });
+
+  it("says nothing about the diff in the full view", () => {
+    const html = renderToStaticMarkup(
+      <SinceReviewBar disabled={false} onViewChange={vi.fn()} view="full" />
+    );
+
+    expect(html).toMatch(/<button aria-pressed="true"[^>]*>Full diff<\/button>/);
+    expect(html).not.toContain('role="status"');
   });
 });
 

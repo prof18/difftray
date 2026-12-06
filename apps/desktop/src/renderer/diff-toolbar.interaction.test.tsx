@@ -4,7 +4,7 @@ import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import { DiffToolbar } from "./diff-toolbar.js";
+import { DiffToolbar, SinceReviewBar } from "./diff-toolbar.js";
 
 describe("DiffToolbar file comment button", () => {
   let container: HTMLDivElement;
@@ -44,38 +44,34 @@ describe("DiffToolbar file comment button", () => {
   });
 
   it("switches between the full diff and the since-review view", () => {
-    const onSinceReviewViewChange = vi.fn();
-    renderToolbar({
-      copyDisabled: false,
-      onSinceReviewViewChange,
-      onStartFileComment: vi.fn(),
-      sinceReviewView: "full"
+    const onViewChange = vi.fn();
+    act(() => {
+      root.render(
+        <SinceReviewBar disabled={false} onViewChange={onViewChange} view="full" />
+      );
     });
+    const [full, since] = [...container.querySelectorAll("button")];
 
     act(() => {
-      button("Since review").click();
+      since?.click();
     });
     act(() => {
-      button("Full diff").click();
+      full?.click();
     });
 
-    expect(onSinceReviewViewChange.mock.calls).toEqual([["since"], ["full"]]);
+    expect(onViewChange.mock.calls).toEqual([["since"], ["full"]]);
   });
 
   function renderToolbar({
     copyDisabled,
-    onSinceReviewViewChange,
     onStartFileComment,
     onToggleViewMode = vi.fn(),
-    renderedViewAvailable = false,
-    sinceReviewView
+    renderedViewAvailable = false
   }: {
     readonly copyDisabled: boolean;
-    readonly onSinceReviewViewChange?: (view: "full" | "since") => void;
     readonly onStartFileComment: () => void;
     readonly onToggleViewMode?: () => void;
     readonly renderedViewAvailable?: boolean;
-    readonly sinceReviewView?: "full" | "since";
   }): void {
     act(() => {
       root.render(
@@ -109,8 +105,6 @@ describe("DiffToolbar file comment button", () => {
           renderedViewAvailable={renderedViewAvailable}
           reportCommentCount={0}
           viewMode="diff"
-          {...(onSinceReviewViewChange ? { onSinceReviewViewChange } : {})}
-          {...(sinceReviewView ? { sinceReviewView } : {})}
         />
       );
     });
@@ -133,14 +127,6 @@ describe("DiffToolbar file comment button", () => {
 
     expect(onToggleViewMode).toHaveBeenCalledTimes(1);
   });
-
-  function button(label: string): HTMLButtonElement {
-    const element = container.querySelector(`[aria-label="${label}"]`);
-    if (!(element instanceof HTMLButtonElement)) {
-      throw new Error(`Missing ${label} button`);
-    }
-    return element;
-  }
 
   function fileCommentButton(): HTMLButtonElement {
     const element = container.querySelector('[aria-label="Comment on file"]');

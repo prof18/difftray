@@ -114,7 +114,7 @@ open file is ringed.
 
 Diffs render side by side or unified (a setting), with syntax highlighting. The
 diff header leads with the same change-type tile as the file list. When the diff
-pane is narrower than 780 px, the review button shows only its check and `R`
+pane is narrower than 640 px, the review button shows only its check and `R`
 shortcut so the toolbar stays inside the window.
 Deleted, added, untracked, renamed, binary, symlink, submodule-pointer and
 mode-only changes each have their own presentation. Static PNG, JPEG and WebP
@@ -145,7 +145,8 @@ whose text was not loaded, have no rendered view. See [Decision
 0051](decisions/0051-rendered-file-views.md).
 
 A file changed after review whose reviewed text is saved shows the switch "Full
-diff | Since review" in the diff toolbar. "Since review" draws only the difference
+diff | Since review" in a row under the diff toolbar, in both views and with its full
+names at every width. "Since review" draws only the difference
 between the reviewed text and the current text. The view opens on "Since review"
 and remembers the last choice. It accepts no new comments, and marking the file
 reviewed from it works as in the full diff. When the comparison base also changed,
