@@ -220,6 +220,10 @@ export function App(): React.JSX.Element {
   const [branchRefs, setBranchRefs] = useState<readonly string[]>([]);
   const [commitRefDraft, setCommitRefDraft] = useState("");
   const [commentDraft, setCommentDraft] = useState<ReviewCommentDraft | undefined>();
+  // Unsaved edits by comment id. Kept here because the rendered view unmounts the diff.
+  const [commentEdits, setCommentEdits] = useState<ReadonlyMap<string, string>>(
+    () => new Map()
+  );
   const [commentSavePending, setCommentSavePending] = useState<
     CommentSavePending | undefined
   >();
@@ -1094,6 +1098,17 @@ export function App(): React.JSX.Element {
           reviewTargetId: workspace.reviewTarget.id
         })
       : undefined;
+  useEffect(() => {
+    setCommentEdits(new Map());
+  }, [selectedDiffScrollKey]);
+  const updateCommentEdit = (commentId: string, body: string | undefined): void => {
+    setCommentEdits((current) => {
+      const next = new Map(current);
+      if (body === undefined) next.delete(commentId);
+      else next.set(commentId, body);
+      return next;
+    });
+  };
   const selectedRenderedSource = useMemo(
     () => renderedViewSourceForFile(selectedFile),
     [selectedFile]
@@ -4611,6 +4626,7 @@ export function App(): React.JSX.Element {
                           ? commentDraft
                           : undefined
                       }
+                      commentEdits={commentEdits}
                       comments={anchoredSelectedComments}
                       diffHash={selectedFile.diffHash}
                       diffMode={diffMode}
@@ -4635,6 +4651,7 @@ export function App(): React.JSX.Element {
                       onCommentDraftBodyChange={(body) => {
                         setCommentDraft((draft) => (draft ? { ...draft, body } : draft));
                       }}
+                      onCommentEditChange={updateCommentEdit}
                       onDeleteComment={(commentId) => {
                         void deleteComment(commentId);
                       }}

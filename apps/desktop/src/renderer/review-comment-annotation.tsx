@@ -1,5 +1,5 @@
 import { commentAttributionLabel } from "./feedback-attribution.js";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import type { DiffLineAnnotation } from "@pierre/diffs";
 import { MessageSquare, Pencil, Save, Trash2 } from "lucide-react";
 
@@ -11,25 +11,29 @@ import {
 
 export function ReviewCommentAnnotation({
   annotation,
+  editingBody,
   onCancelDraft,
   onDeleteComment,
   onDraftBodyChange,
+  onEditingBodyChange,
   onSaveDraft,
   onUpdateComment,
   saving,
   showSaving
 }: {
   readonly annotation: DiffLineAnnotation<ReviewCommentAnnotationMetadata>;
+  /** The unsaved text of a saved comment being edited. */
+  readonly editingBody: string | undefined;
   readonly onCancelDraft: () => void;
   readonly onDeleteComment: (commentId: string) => void;
   readonly onDraftBodyChange: (body: string) => void;
+  readonly onEditingBodyChange: (commentId: string, body: string | undefined) => void;
   readonly onSaveDraft: () => Promise<boolean>;
   readonly onUpdateComment: (commentId: string, body: string) => Promise<boolean>;
   readonly saving: boolean;
   readonly showSaving: boolean;
 }): React.JSX.Element {
   const { metadata } = annotation;
-  const [editingBody, setEditingBody] = useState<string | undefined>();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const isDraft = metadata.kind === "draft";
   const body =
@@ -49,7 +53,7 @@ export function ReviewCommentAnnotation({
 
     void onUpdateComment(metadata.comment.id, body).then((saved) => {
       if (saved) {
-        setEditingBody(undefined);
+        onEditingBodyChange(metadata.comment.id, undefined);
       }
     });
   }
@@ -77,7 +81,7 @@ export function ReviewCommentAnnotation({
             if (metadata.kind === "draft") {
               onDraftBodyChange(event.target.value);
             } else {
-              setEditingBody(event.target.value);
+              onEditingBodyChange(metadata.comment.id, event.target.value);
             }
           }}
           onKeyDown={(event) => {
@@ -104,7 +108,7 @@ export function ReviewCommentAnnotation({
               if (metadata.kind === "draft") {
                 onCancelDraft();
               } else {
-                setEditingBody(undefined);
+                onEditingBodyChange(metadata.comment.id, undefined);
               }
             }}
             type="button"
@@ -141,7 +145,7 @@ export function ReviewCommentAnnotation({
             aria-label="Edit review comment"
             className={styles.iconButton}
             onClick={() => {
-              setEditingBody(metadata.comment.body);
+              onEditingBodyChange(metadata.comment.id, metadata.comment.body);
             }}
             title="Edit comment"
             type="button"

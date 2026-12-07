@@ -80,6 +80,7 @@ describe("desktop comment selection", () => {
     root = createRoot(container);
     props = {
       commentDraft: undefined,
+      commentEdits: new Map(),
       comments: [],
       diffHash: "hash",
       diffMode: "unified",
@@ -90,6 +91,7 @@ describe("desktop comment selection", () => {
       oldText: undefined,
       onCancelComment: vi.fn(),
       onCommentDraftBodyChange: vi.fn(),
+      onCommentEditChange: vi.fn(),
       onDeleteComment: vi.fn(),
       onRenderModelReady: vi.fn(),
       onSaveComment: vi.fn(() => Promise.resolve(true)),
@@ -183,6 +185,37 @@ describe("desktop comment selection", () => {
     expect(lineAnnotations).not.toBe(initialAnnotations);
     expect(container.textContent).toContain("New lines 1-2");
     expect(container.querySelector("textarea")?.value).toBe("Keep this clear.");
+  });
+
+  it("shows an unsaved comment edit again after the diff is remounted", () => {
+    const comment = {
+      body: "Saved body",
+      createdAt: "2026-10-27T00:00:00.000Z",
+      diffHash: "hash",
+      id: "c1",
+      lineEnd: 1,
+      lineStart: 1,
+      path: "a.ts",
+      side: "additions" as const,
+      updatedAt: "2026-10-27T00:00:00.000Z"
+    };
+    props = {
+      ...props,
+      commentEdits: new Map([["c1", "Unsaved edit"]]),
+      comments: [comment]
+    };
+    render();
+    const initialAnnotations = lineAnnotations;
+    act(() => root.render(null));
+    render();
+    expect(container.querySelector("textarea")?.value).toBe("Unsaved edit");
+    expect(lineAnnotations).toEqual(initialAnnotations);
+
+    const remountedAnnotations = lineAnnotations;
+    props = { ...props, commentEdits: new Map([["c1", "Unsaved edit, longer"]]) };
+    render();
+    expect(container.querySelector("textarea")?.value).toBe("Unsaved edit, longer");
+    expect(lineAnnotations).toBe(remountedAnnotations);
   });
 
   it("reuses the canonical whitespace fallback when comments change", () => {

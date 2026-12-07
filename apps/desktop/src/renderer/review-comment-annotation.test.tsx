@@ -97,9 +97,11 @@ function props(
 ): React.ComponentProps<typeof ReviewCommentAnnotation> {
   return {
     annotation: draftAnnotation(reviewDraft()),
+    editingBody: undefined,
     onCancelDraft: vi.fn(),
     onDeleteComment: vi.fn(),
     onDraftBodyChange: vi.fn(),
+    onEditingBodyChange: vi.fn(),
     onSaveDraft: vi.fn(() => Promise.resolve(true)),
     onUpdateComment: vi.fn(() => Promise.resolve(true)),
     saving: false,

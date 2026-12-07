@@ -150,6 +150,7 @@ function diffSurfaceProps(
 ): React.ComponentProps<typeof DiffSurface> {
   return {
     commentDraft: undefined,
+    commentEdits: new Map(),
     comments: [],
     diffHash: "hash-binary",
     diffMode: "split",
@@ -160,6 +161,7 @@ function diffSurfaceProps(
     oldText: undefined,
     onCancelComment: vi.fn(),
     onCommentDraftBodyChange: vi.fn(),
+    onCommentEditChange: vi.fn(),
     onDeleteComment: vi.fn(),
     onRenderModelReady: vi.fn(),
     onSaveComment: vi.fn(() => Promise.resolve(true)),

@@ -1,6 +1,6 @@
 /** @vitest-environment jsdom */
 
-import { act } from "react";
+import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -120,7 +120,7 @@ describe("ReviewCommentAnnotation keyboard shortcuts", () => {
   ): void {
     act(() => {
       root.render(
-        <ReviewCommentAnnotation
+        <EditableAnnotation
           annotation={draftAnnotation(reviewDraft())}
           onCancelDraft={vi.fn()}
           onDeleteComment={vi.fn()}
@@ -168,6 +168,24 @@ describe("ReviewCommentAnnotation keyboard shortcuts", () => {
     return element;
   }
 });
+
+function EditableAnnotation(
+  props: Omit<
+    React.ComponentProps<typeof ReviewCommentAnnotation>,
+    "editingBody" | "onEditingBodyChange"
+  >
+): React.JSX.Element {
+  const [editingBody, setEditingBody] = useState<string | undefined>();
+  return (
+    <ReviewCommentAnnotation
+      {...props}
+      editingBody={editingBody}
+      onEditingBodyChange={(_commentId, body) => {
+        setEditingBody(body);
+      }}
+    />
+  );
+}
 
 function draftAnnotation(draft: ReviewCommentDraft) {
   const [annotation] = reviewCommentAnnotations({

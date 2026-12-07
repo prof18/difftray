@@ -52,6 +52,7 @@ import { classList, type DiffMode } from "./review-view-model.js";
 
 export function DiffSurface({
   commentDraft,
+  commentEdits,
   comments,
   diffHash,
   diffMode,
@@ -63,6 +64,7 @@ export function DiffSurface({
   loadImage,
   onCancelComment,
   onCommentDraftBodyChange,
+  onCommentEditChange,
   onDeleteComment,
   onRenderModelReady,
   onSaveComment,
@@ -81,6 +83,7 @@ export function DiffSurface({
   wrapLines
 }: {
   readonly commentDraft: ReviewCommentDraft | undefined;
+  readonly commentEdits: ReadonlyMap<string, string>;
   readonly comments: readonly ReviewCommentView[];
   readonly diffHash: string;
   readonly diffMode: DiffMode;
@@ -92,6 +95,7 @@ export function DiffSurface({
   readonly loadImage?: (side: FileImageSide) => Promise<FileImageView | null>;
   readonly onCancelComment: () => void;
   readonly onCommentDraftBodyChange: (body: string) => void;
+  readonly onCommentEditChange: (commentId: string, body: string | undefined) => void;
   readonly onDeleteComment: (commentId: string) => void;
   readonly onRenderModelReady: (filePath: string, parseMs: number) => void;
   readonly onSaveComment: () => Promise<boolean>;
@@ -329,9 +333,15 @@ export function DiffSurface({
                         }
                       : annotation
                   }
+                  editingBody={
+                    annotation.metadata.kind === "comment"
+                      ? commentEdits.get(annotation.metadata.comment.id)
+                      : undefined
+                  }
                   onCancelDraft={onCancelComment}
                   onDeleteComment={onDeleteComment}
                   onDraftBodyChange={onCommentDraftBodyChange}
+                  onEditingBodyChange={onCommentEditChange}
                   onSaveDraft={onSaveComment}
                   onUpdateComment={onUpdateComment}
                   saving={commentSavePendingMatchesAnnotation(
