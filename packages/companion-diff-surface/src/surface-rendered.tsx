@@ -19,8 +19,6 @@ import { createPreviewSnapshot } from "./surface-preview-snapshot.js";
 import { SurfaceAnnotation } from "./surface-row-annotations.js";
 import { diffSurfaceStyle } from "./surface-style.js";
 
-const HTML_CAPTION = "Static preview: scripts and linked files are not loaded.";
-
 export function RenderedSurface({
   onSurfaceMessage,
   source,
@@ -138,10 +136,7 @@ export function RenderedSurface({
           </header>
         ) : null}
         {source.kind === "html" ? (
-          <>
-            <p className="diff-surface__notice">{HTML_CAPTION}</p>
-            <SealedHtmlFrame html={source.text} title={path} />
-          </>
+          <SealedHtmlFrame html={source.text} title={path} />
         ) : commentable ? (
           <MarkdownView
             highlightedRange={selection ?? draftRange}

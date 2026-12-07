@@ -581,9 +581,6 @@ async function checkRenderedViews(page, requestedUrls, setExpectFrameRefusals) {
     .locator("iframe.rendered-view__frame")
     .getAttribute("sandbox");
   assert(sandbox === "", `The frame sandbox must be empty, saw ${String(sandbox)}`);
-  await page
-    .getByText("Static preview: scripts and linked files are not loaded.")
-    .waitFor({ timeout: 10_000 });
 
   await frame
     .locator("#harness-link")

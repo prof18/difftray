@@ -7,7 +7,6 @@ import { resolveRenderedView } from "@difftray/rendered-view";
 import type { DiffSurfaceAppState } from "./surface-app.js";
 import { RenderedSurface } from "./surface-rendered.js";
 
-const CAPTION = "Static preview: scripts and linked files are not loaded.";
 const OLD = "# Title\n\nOld paragraph\n";
 const NEW = "# Title\n\nNew paragraph\n";
 const REPLACE_LINE_3 = [
@@ -75,14 +74,12 @@ describe("RenderedSurface", () => {
     expect(html).not.toContain("<script");
   });
 
-  it("renders HTML files in a sealed frame with a caption", () => {
+  it("renders HTML files in a sealed frame that fills the surface", () => {
     const html = render({ newText: "<p>x</p>", path: "a.html", status: "added" });
     expect(html).toContain('data-rendered-kind="html"');
     expect(html).toContain('sandbox=""');
-    expect(html).toContain(CAPTION);
-    expect(render({ newText: NEW, oldText: OLD, patch: REPLACE_LINE_3 })).not.toContain(
-      CAPTION
-    );
+    // The host shows the dismissible static-preview notice above the surface.
+    expect(html).not.toContain("diff-surface__notice");
   });
 
   it("shows the file header only when asked", () => {

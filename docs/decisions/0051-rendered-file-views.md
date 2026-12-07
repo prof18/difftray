@@ -46,12 +46,12 @@ promised that file content stays inert.
    synced, and the companion protocol does not change.
 8. The feature is free. It is not part of Difftray Pro.
 9. The phone ships first. The desktop follows without any protocol coupling.
-10. The UI states the limits quietly: the accessibility hint of the phone's header
-    and split-toolbar "Show rendered view" button is
-    "Shows a static preview without scripts or linked files.", the phone shows the
-    muted line "Static preview: scripts and linked files are not loaded." above an
-    HTML frame, and the desktop button's tooltip is "Show rendered view (static: no
-    scripts or linked files)". No warning banner exists.
+10. The UI states the limits quietly: the accessibility hint of the phone's header and
+    split-toolbar "Show rendered view" button is "Shows a static preview without
+    scripts or linked files.", the phone shows the notice "Static preview: scripts and
+    linked files are not loaded." above an HTML frame until the user dismisses it once
+    on that device, and the desktop button's tooltip is "Show rendered view (static:
+    no scripts or linked files)". No warning banner exists.
 11. The phone diff-surface bundle gets a Content Security Policy that allows only its
     one inline module script, by a SHA-256 hash computed at build time. The desktop
     renderer policy gains `frame-src 'none'`.
