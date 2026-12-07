@@ -1,18 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { patchLineRanges, rangeIntersects } from "./patch-line-ranges.js";
+import { addedLineRanges, rangeIntersects } from "./patch-line-ranges.js";
 
-describe("patchLineRanges", () => {
+describe("addedLineRanges", () => {
   it("returns no ranges for an empty patch", () => {
-    expect(patchLineRanges("")).toEqual({ added: [], removed: [] });
+    expect(addedLineRanges("")).toEqual([]);
   });
 
   it("reads one hunk", () => {
     const patch = ["@@ -1,3 +1,4 @@", " a", "-b", "+B", "+C", " d"].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [{ end: 3, start: 2 }],
-      removed: [{ end: 2, newAnchor: 2, start: 2 }]
-    });
+    expect(addedLineRanges(patch)).toEqual([{ end: 3, start: 2 }]);
   });
 
   it("returns one range per run, in ascending order, across hunks", () => {
@@ -31,32 +28,20 @@ describe("patchLineRanges", () => {
       "+M",
       " m"
     ].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [
-        { end: 2, start: 2 },
-        { end: 13, start: 11 }
-      ],
-      removed: [
-        { end: 2, newAnchor: 2, start: 2 },
-        { end: 12, newAnchor: 11, start: 11 }
-      ]
-    });
+    expect(addedLineRanges(patch)).toEqual([
+      { end: 2, start: 2 },
+      { end: 13, start: 11 }
+    ]);
   });
 
   it("ignores the file header lines before the first hunk", () => {
     const patch = ["--- a/x.md", "+++ b/x.md", "@@ -1 +1 @@", "-a", "+b"].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [{ end: 1, start: 1 }],
-      removed: [{ end: 1, newAnchor: 1, start: 1 }]
-    });
+    expect(addedLineRanges(patch)).toEqual([{ end: 1, start: 1 }]);
   });
 
   it("counts header-like lines inside a hunk as changes", () => {
     const patch = ["@@ -1,2 +1,2 @@", "--- title", " a", "+++ title"].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [{ end: 2, start: 2 }],
-      removed: [{ end: 1, newAnchor: 1, start: 1 }]
-    });
+    expect(addedLineRanges(patch)).toEqual([{ end: 2, start: 2 }]);
   });
 
   it("ignores the no-newline marker", () => {
@@ -68,33 +53,26 @@ describe("patchLineRanges", () => {
       "+B",
       "\\ No newline at end of file"
     ].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [{ end: 2, start: 2 }],
-      removed: [{ end: 2, newAnchor: 2, start: 2 }]
-    });
+    expect(addedLineRanges(patch)).toEqual([{ end: 2, start: 2 }]);
   });
 
   it("reads a hunk header without counts as one line on each side", () => {
     const patch = ["@@ -1 +1 @@", "-a", "+b", "@@ -5 +5 @@", "-e", "+f"].join("\n");
-    expect(patchLineRanges(patch).added).toEqual([
+    expect(addedLineRanges(patch)).toEqual([
       { end: 1, start: 1 },
       { end: 5, start: 5 }
     ]);
   });
 
-  it("anchors a pure removal on the line after it", () => {
+  it("returns no range for a pure removal", () => {
     const patch = ["@@ -3,2 +2,0 @@", "-x", "-y"].join("\n");
-    expect(patchLineRanges(patch)).toEqual({
-      added: [],
-      removed: [{ end: 4, newAnchor: 3, start: 3 }]
-    });
+    expect(addedLineRanges(patch)).toEqual([]);
   });
 });
 
 describe("rangeIntersects", () => {
   it("checks inclusive overlap", () => {
-    expect(rangeIntersects([{ end: 3, start: 2 }], 3, 5)).toBe(true);
-    expect(rangeIntersects([{ end: 3, start: 2 }], 4, 5)).toBe(false);
-    expect(rangeIntersects([], 1, 5)).toBe(false);
+    expect(rangeIntersects({ end: 3, start: 2 }, 3, 5)).toBe(true);
+    expect(rangeIntersects({ end: 3, start: 2 }, 4, 5)).toBe(false);
   });
 });

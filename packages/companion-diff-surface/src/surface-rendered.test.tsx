@@ -27,10 +27,6 @@ function render(overrides: Partial<DiffSurfaceAppState>): string {
   return renderToStaticMarkup(<RenderedSurface source={source} state={value} />);
 }
 
-function blockWrappers(html: string): string[] {
-  return html.match(/<div class="rendered-view__block[^"]*"[^>]*>/g) ?? [];
-}
-
 describe("RenderedSurface", () => {
   it("marks the added lines of a modified Markdown file", () => {
     const html = render({
@@ -44,29 +40,27 @@ describe("RenderedSurface", () => {
     expect(html.match(/data-change="added"/g)).toHaveLength(1);
   });
 
-  it("shows a replaced line from the old side", () => {
+  it("shows only the new text of a replaced line", () => {
     const html = render({ newText: NEW, oldText: OLD, patch: REPLACE_LINE_3 });
-    expect(html.match(/data-change="removed"/g)).toHaveLength(1);
-    expect(html).toMatch(/data-change="removed"[^>]*><p>Old paragraph<\/p>/);
+    expect(html).toMatch(/data-change="added"[^>]*><p>New paragraph<\/p>/);
+    expect(html).not.toContain("Old paragraph");
   });
 
-  it("marks every block of an added file", () => {
+  it("shows an added file without change marks", () => {
     const html = render({ newText: NEW, patch: REPLACE_LINE_3, status: "added" });
-    const wrappers = blockWrappers(html);
-    expect(wrappers.length).toBeGreaterThan(0);
-    expect(wrappers.every((wrapper) => wrapper.includes('data-change="added"'))).toBe(
-      true
-    );
-    expect(html).not.toContain('data-change="removed"');
+    expect(html).toContain("New paragraph");
+    expect(html).not.toContain("data-change");
   });
 
-  it("marks every block of a deleted file as removed", () => {
-    const html = render({ oldText: OLD, patch: "", status: "deleted" });
-    const wrappers = blockWrappers(html);
-    expect(wrappers.length).toBeGreaterThan(0);
-    expect(wrappers.every((wrapper) => wrapper.includes('data-change="removed"'))).toBe(
-      true
-    );
+  it("shows the old text of a deleted file without change marks or comments", () => {
+    const html = render({
+      oldText: OLD,
+      patch: "@@ -1,3 +0,0 @@\n-# Title\n-\n-Old paragraph",
+      status: "deleted"
+    });
+    expect(html).toContain("Old paragraph");
+    expect(html).not.toContain("data-change");
+    expect(html).not.toContain('role="button"');
   });
 
   it("keeps hostile Markdown inert", () => {

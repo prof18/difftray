@@ -4612,7 +4612,6 @@ export function App(): React.JSX.Element {
                     <Suspense fallback={null} key={selectedFile.path}>
                       <RenderedPane
                         filePath={selectedFile.path}
-                        oldText={selectedFile.oldText}
                         patch={selectedFile.patch}
                         source={selectedRenderedSource}
                         status={selectedFile.status}

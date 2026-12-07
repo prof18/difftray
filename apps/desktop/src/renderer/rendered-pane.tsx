@@ -3,7 +3,7 @@ import "@difftray/rendered-view/rendered-view.css";
 import {
   MarkdownView,
   SealedHtmlFrame,
-  markdownMarksFor,
+  markdownAddedRanges,
   type RenderedViewSource
 } from "@difftray/rendered-view";
 import { useMemo } from "react";
@@ -13,20 +13,18 @@ import styles from "./rendered-pane.module.css";
 /** The read-only rendered view of the selected Markdown or HTML file. */
 export function RenderedPane({
   filePath,
-  oldText,
   patch,
   source,
   status
 }: {
   readonly filePath: string;
-  readonly oldText: string | undefined;
   readonly patch: string;
   readonly source: RenderedViewSource;
   readonly status: string;
 }): React.JSX.Element {
-  const marks = useMemo(
-    () => markdownMarksFor({ oldText, patch, status }),
-    [oldText, patch, status]
+  const addedRanges = useMemo(
+    () => markdownAddedRanges({ patch, status }),
+    [patch, status]
   );
 
   return (
@@ -34,7 +32,7 @@ export function RenderedPane({
       {source.kind === "html" ? (
         <SealedHtmlFrame html={source.text} title={filePath} />
       ) : (
-        <MarkdownView marks={marks} text={source.text} />
+        <MarkdownView addedRanges={addedRanges} text={source.text} />
       )}
     </div>
   );

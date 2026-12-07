@@ -476,16 +476,11 @@ async function checkRenderedViews(page, requestedUrls, setExpectFrameRefusals) {
     .waitFor({ timeout: 10_000 });
 
   const markdown = await page.locator(".rendered-view--markdown").evaluate((view) => {
-    const removed = view.querySelectorAll('[data-change="removed"]');
     const links = view.querySelectorAll(".rendered-view__link");
     return {
       added: view.querySelectorAll('[data-change="added"]').length,
       hostileElements: view.querySelectorAll("script, img, iframe, a[href]").length,
       linkTitles: Array.from(links, (link) => link.getAttribute("title")),
-      removedCount: removed.length,
-      removedNextLineStart:
-        removed[0]?.nextElementSibling?.getAttribute("data-line-start"),
-      removedText: removed[0]?.textContent?.trim(),
       text: view.textContent ?? "",
       xss: window.__difftrayHarnessXss === true
     };
@@ -507,10 +502,8 @@ async function checkRenderedViews(page, requestedUrls, setExpectFrameRefusals) {
     `Expected three added blocks, saw ${String(markdown.added)}`
   );
   assert(
-    markdown.removedCount === 1 &&
-      markdown.removedText === "Intro paragraph." &&
-      markdown.removedNextLineStart === "3",
-    `Expected the old intro before new line 3, saw ${JSON.stringify(markdown)}`
+    !markdown.text.includes("Intro paragraph."),
+    "Rendered Markdown must not show removed text"
   );
   assert(
     markdown.linkTitles.length === 1 &&

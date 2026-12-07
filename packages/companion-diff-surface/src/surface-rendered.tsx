@@ -1,7 +1,7 @@
 import {
   MarkdownView,
   SealedHtmlFrame,
-  markdownMarksFor,
+  markdownAddedRanges,
   type LineRange,
   type MarkdownBlockRange,
   type RenderedViewSource
@@ -28,11 +28,11 @@ export function RenderedSurface({
   readonly source: RenderedViewSource;
   readonly state: DiffSurfaceAppState;
 }): ReactNode {
-  const { comments, diffHash, draft, oldText, patch, path, status } = state;
+  const { comments, diffHash, draft, patch, path, status } = state;
   // Memoised so a comment or theme update keeps MarkdownView's block list.
-  const marks = useMemo(
-    () => markdownMarksFor({ oldText, patch, status }),
-    [oldText, patch, status]
+  const addedRanges = useMemo(
+    () => markdownAddedRanges({ patch, status }),
+    [patch, status]
   );
   const [selection, setSelection] = useState<LineRange | null>(null);
   const mainRef = useRef<HTMLElement>(null);
@@ -139,14 +139,14 @@ export function RenderedSurface({
           <SealedHtmlFrame html={source.text} title={path} />
         ) : commentable ? (
           <MarkdownView
+            addedRanges={addedRanges}
             highlightedRange={selection ?? draftRange}
-            marks={marks}
             onBlockPress={pressBlock}
             renderBlockFooter={renderBlockFooter}
             text={source.text}
           />
         ) : (
-          <MarkdownView marks={marks} text={source.text} />
+          <MarkdownView addedRanges={addedRanges} text={source.text} />
         )}
       </main>
       {selection ? (

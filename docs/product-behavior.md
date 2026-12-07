@@ -131,16 +131,16 @@ the default. The toolbar button switches the selected file: an eye whose tooltip
 the view is static, with no scripts or linked files, and in the rendered view a code
 icon labelled "Show diff". "Open Markdown and HTML files rendered" (Settings → Review)
 opens every such file rendered. A per-file choice wins over the setting until the
-window closes. The pane
-is read-only and draws the new side, or the old side of a deleted file. Markdown
-renders without raw HTML (shown as text), images (shown as `[image: alt]`) or
-navigating links; added blocks carry the addition colour, and when the old text is
-available, removed blocks show inline from the old side with the deletion colour. HTML renders as a static page in
-a sealed frame where scripts, linked files and forms do nothing; it has no change
-marks. The side-focus control is hidden while a file is rendered, and line comments
-stay in the diff. Files over the 2 MB snapshot limit, or whose text was not loaded, have no rendered
-view. See
-[Decision 0051](decisions/0051-rendered-file-views.md).
+window closes. The pane is read-only and draws the new side, or the old side of a
+deleted file. Markdown renders without raw HTML (shown as text), images (shown as
+`[image: alt]`) or navigating links; in a changed file, a bar in the addition colour
+marks the blocks that hold added lines. Removed text shows only in the diff, and new
+and deleted files have no marks. HTML renders as a static page in a sealed frame where
+scripts, linked files and forms do nothing; it has no change marks. The side-focus
+control is hidden while a file is rendered, and line comments stay in the diff.
+Switching views keeps unsaved comment text. Files over the 2 MB snapshot limit, or
+whose text was not loaded, have no rendered view. See [Decision
+0051](decisions/0051-rendered-file-views.md).
 
 A file whose patch or old/new text exceeds 2 MB (`maxPatchBytesPerFile` in
 `packages/git/src/git-command.ts`, `maxTextSnapshotBytes` in

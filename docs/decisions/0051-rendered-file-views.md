@@ -17,15 +17,15 @@ promised that file content stays inert.
 
 1. Files whose path ends in `.md`, `.markdown`, `.html` or `.htm` (ignoring letter
    case) can be shown rendered. The raw diff stays the default.
-2. Markdown renders the new side, or the old side of a deleted file, as React
-   elements built from the mdast syntax tree. No HTML string is injected anywhere.
-   Raw HTML inside Markdown shows as text. Images show as `[image: <alt>]`, or
-   `[image]` without alt text, and are never loaded. Links whose URL starts with
-   `http:`, `https:` or `mailto:` show as link-styled text with the URL in a tooltip;
-   no link navigates. Changes show like a rich diff: added blocks get the addition
-   colour bar, and when the old text is available, removed blocks render inline from
-   the old side at the place the patch removed them, with the deletion colour. An added file shows every block as added, and
-   a deleted file shows every block as removed.
+2. Markdown renders the new side, or the old side of a deleted file, as React elements
+   built from the mdast syntax tree. No HTML string is injected anywhere. Raw HTML
+   inside Markdown shows as text. Images show as `[image: <alt>]`, or `[image]`
+   without alt text, and are never loaded. Links whose URL starts with `http:`,
+   `https:` or `mailto:` show as link-styled text with the URL in a tooltip; no link
+   navigates. The view shows the finished document, not a diff: in a changed file, a
+   bar in the addition colour marks each block that holds an added line, and removed
+   text is not shown. New and deleted files have no marks, because every block would
+   carry one.
 3. HTML renders the same side as a static page inside a frame with an empty
    `sandbox` attribute and `srcdoc`. The frame document starts with the policy
    `default-src 'none'; style-src 'unsafe-inline'; img-src data:`. Inline styles and
@@ -35,10 +35,10 @@ promised that file content stays inert.
    unclickable. HTML files get no change marks.
 4. The HTML rendered view is read-only. Line comments on an HTML file are written in
    the raw diff; file comments stay available.
-5. On the phone, a tap on a new-side Markdown block selects it, and Comment starts a
-   comment on that block's source lines through the existing line comment messages. Removed blocks, and
-   every block of a deleted file, take no comment. The desktop rendered pane is
-   read-only in this version.
+5. On the phone, a tap on a Markdown block selects it, and Comment starts a comment on
+   that block's source lines through the existing line comment messages. The blocks of
+   a deleted file take no comment. The desktop rendered pane is read-only in this
+   version.
 6. A toggle button shows only for matching files: in the phone diff header and
    rail, and in the desktop diff toolbar. The desktop also has the menu item View →
    Toggle Rendered View.
@@ -65,8 +65,10 @@ promised that file content stays inert.
   HTML inside a sealed frame".
 - A complex HTML page that needs scripts, web fonts or linked stylesheets does not
   look as it does in a browser.
-- Removed Markdown blocks show inline but take no comment; a comment on removed lines
-  is written in the raw diff.
+- The Markdown view does not show what was removed, and an edit that only deletes
+  lines leaves no mark. The reviewer reads, and comments on, removed lines in the raw
+  diff. Showing removed blocks inline was tried first: the old and new text mixed
+  together made the document hard to read, which is what the view is for.
 - No size limit exists below the 2 MB snapshot limit, so very large or pathological
   Markdown renders slowly: in Node, parsing 50,000 list items took 1.6 s and 20,000
   nested brackets took 2.3 s, and a phone is slower.

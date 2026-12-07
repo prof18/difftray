@@ -16,7 +16,6 @@ function render(input: {
   return renderToStaticMarkup(
     <RenderedPane
       filePath={input.path}
-      oldText={input.oldText}
       patch={input.patch}
       source={source}
       status={input.status}
@@ -39,7 +38,7 @@ describe("RenderedPane", () => {
     expect(html).not.toContain('role="button"');
   });
 
-  it("shows a removed block from the old side", () => {
+  it("shows only the new text of a replaced line", () => {
     const html = render({
       newText: "# Title\n\nNew paragraph\n",
       oldText: "# Title\n\nOld paragraph\n",
@@ -47,8 +46,8 @@ describe("RenderedPane", () => {
       path: "docs/a.md",
       status: "modified"
     });
-    expect(html.match(/data-change="removed"/g)).toHaveLength(1);
-    expect(html).toMatch(/data-change="removed"[^>]*><p>Old paragraph<\/p>/);
+    expect(html).toMatch(/data-change="added"[^>]*><p>New paragraph<\/p>/);
+    expect(html).not.toContain("Old paragraph");
   });
 
   it("keeps hostile Markdown inert", () => {

@@ -1,4 +1,4 @@
-import { patchLineRanges } from "@difftray/rendered-view";
+import { addedLineRanges } from "@difftray/rendered-view";
 import { describe, expect, it } from "vitest";
 
 import { parseHostMessage, type DiffSurfaceHostMessage } from "./surface-bridge.js";
@@ -38,13 +38,10 @@ describe("rendered view harness fixtures", () => {
     expect(message.newText?.split("\n")).toHaveLength(11);
     expect(message.newText?.endsWith("\n")).toBe(true);
     expect(message.oldText?.split("\n")).toHaveLength(7);
-    expect(patchLineRanges(message.patch)).toEqual({
-      added: [
-        { end: 3, start: 3 },
-        { end: 10, start: 7 }
-      ],
-      removed: [{ end: 3, newAnchor: 3, start: 3 }]
-    });
+    expect(addedLineRanges(message.patch)).toEqual([
+      { end: 3, start: 3 },
+      { end: 10, start: 7 }
+    ]);
   });
 
   it("puts one comment on the Markdown fixture's intro paragraph", () => {

@@ -1,19 +1,11 @@
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import type { MarkdownMarks } from "./markdown-diff.js";
 import { MarkdownView, type MarkdownBlockRange } from "./markdown-view.js";
+import type { LineRange } from "./patch-line-ranges.js";
 
 const NEW = "# Title\n\nFirst paragraph\nsecond line\n\n- one\n- two\n";
-const OLD = "# Title\n\nOld paragraph\n\n- one\n- two\n";
-const MARKS: MarkdownMarks = {
-  kind: "patch",
-  oldText: OLD,
-  ranges: {
-    added: [{ end: 4, start: 3 }],
-    removed: [{ end: 3, newAnchor: 3, start: 3 }]
-  }
-};
+const ADDED: readonly LineRange[] = [{ end: 4, start: 3 }];
 
 const hostileMarkdown = [
   "# Plan",
@@ -28,14 +20,8 @@ const hostileMarkdown = [
   ""
 ].join("\n");
 
-function render(text: string, marks?: MarkdownMarks): string {
-  return renderToStaticMarkup(
-    marks === undefined ? (
-      <MarkdownView text={text} />
-    ) : (
-      <MarkdownView marks={marks} text={text} />
-    )
-  );
+function render(text: string, addedRanges?: readonly LineRange[]): string {
+  return renderToStaticMarkup(<MarkdownView addedRanges={addedRanges} text={text} />);
 }
 
 describe("MarkdownView", () => {
@@ -78,23 +64,14 @@ describe("MarkdownView", () => {
     expect(render(NEW)).not.toContain("data-change");
   });
 
-  it("marks added blocks and shows removed blocks before them", () => {
-    const html = render(NEW, MARKS);
-    expect(html.match(/data-change="added"/g)).toHaveLength(1);
-    expect(html.match(/data-change="removed"/g)).toHaveLength(1);
-    const removed =
-      /<div class="rendered-view__block rendered-view__block--removed"[^>]*>/.exec(
-        html
-      )?.[0];
-    expect(removed).toBeDefined();
-    expect(removed).toContain('data-old-line-start="3"');
-    expect(removed).toContain('data-old-line-end="3"');
-    expect(removed).not.toContain("data-line-start");
-    const removedAt = html.indexOf("Old paragraph");
-    const addedAt = html.indexOf('data-change="added"');
-    expect(removedAt).toBeGreaterThan(-1);
-    expect(html.indexOf('data-change="removed"')).toBeLessThan(addedAt);
-    expect(removedAt).toBeLessThan(addedAt);
+  it("marks only the blocks that hold added lines", () => {
+    const html = render(NEW, ADDED);
+    const marked = blockWrappers(html).filter((wrapper) =>
+      wrapper.includes("data-change")
+    );
+    expect(marked).toHaveLength(1);
+    expect(marked[0]).toContain('data-line-start="3"');
+    expect(marked[0]).toContain('data-change="added"');
   });
 
   it("renders only safe links, never with an href", () => {
@@ -171,26 +148,16 @@ describe("MarkdownView", () => {
     ).toBe(true);
   });
 
-  it("makes only new-side blocks pressable", () => {
-    const footer = vi.fn(() => null);
+  it("makes every block pressable when asked", () => {
     const html = renderToStaticMarkup(
-      <MarkdownView
-        marks={MARKS}
-        onBlockPress={() => undefined}
-        renderBlockFooter={footer}
-        text={NEW}
-      />
+      <MarkdownView addedRanges={ADDED} onBlockPress={() => undefined} text={NEW} />
     );
-    for (const wrapper of blockWrappers(html)) {
-      if (wrapper.includes('data-change="removed"')) {
-        expect(wrapper).not.toContain("role=");
-        expect(wrapper).not.toContain("tabindex");
-      } else {
-        expect(wrapper).toContain('role="button"');
-        expect(wrapper).toContain('tabindex="0"');
-      }
+    const wrappers = blockWrappers(html);
+    expect(wrappers).toHaveLength(4);
+    for (const wrapper of wrappers) {
+      expect(wrapper).toContain('role="button"');
+      expect(wrapper).toContain('tabindex="0"');
     }
-    expect(footer).toHaveBeenCalledTimes(4);
   });
 
   it("renders a footer after its block with the block's cover range", () => {

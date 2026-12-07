@@ -91,10 +91,6 @@
   color: var(--rendered-view-accent);
   text-decoration: underline;
 }
-.rendered-view__block--removed {
-  background: color-mix(in srgb, var(--rendered-view-removed), transparent 90%);
-  border-left-color: var(--rendered-view-removed);
-}
 .rendered-view__image-alt,
 .rendered-view__footnote {
   color: var(--rendered-view-muted);

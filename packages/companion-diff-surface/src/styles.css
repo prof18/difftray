@@ -677,7 +677,6 @@ body {
   --rendered-view-border: color-mix(in srgb, var(--diff-surface-muted), transparent 70%);
   --rendered-view-code-bg: color-mix(in srgb, var(--diff-surface-muted), transparent 88%);
   --rendered-view-added: var(--diff-add-fg);
-  --rendered-view-removed: var(--diff-del-fg);
   --rendered-view-font: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --rendered-view-mono: "JetBrains Mono", ui-monospace, monospace;
 }

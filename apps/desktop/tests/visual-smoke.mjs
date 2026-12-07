@@ -577,16 +577,14 @@ async function checkRenderedViews(app, window) {
   window.on("request", onRenderedRequest);
 
   await window.getByRole("button", { name: /zz-notes\.md modified/ }).click();
+  await expectCommentEditSurvivesRenderedView(window);
   await window.getByRole("button", { name: "Show rendered view" }).click();
   const markdownView = window.locator(".rendered-view--markdown");
   await markdownView.waitFor({ timeout: 10_000 });
   const markdown = await markdownView.evaluate((view) => {
-    const removed = view.querySelectorAll('[data-change="removed"]');
     return {
       added: view.querySelectorAll('[data-change="added"]').length,
       hostileElements: view.querySelectorAll("script, img, iframe, a[href]").length,
-      removedCount: removed.length,
-      removedText: removed[0]?.textContent?.trim(),
       text: view.textContent ?? ""
     };
   });
@@ -599,13 +597,9 @@ async function checkRenderedViews(app, window) {
   ) {
     throw new Error("Rendered Markdown must show raw HTML and images as text");
   }
-  if (
-    markdown.added !== 3 ||
-    markdown.removedCount !== 1 ||
-    markdown.removedText !== "Intro paragraph."
-  ) {
+  if (markdown.added !== 3 || markdown.text.includes("Intro paragraph.")) {
     throw new Error(
-      `Unexpected rendered Markdown change marks: ${JSON.stringify(markdown)}`
+      `Rendered Markdown must mark three added blocks and hide removed text: ${JSON.stringify(markdown)}`
     );
   }
   await window.getByRole("button", { name: "Show diff" }).waitFor({ timeout: 10_000 });
@@ -661,6 +655,30 @@ async function checkRenderedViews(app, window) {
   if (hostile.length > 0) {
     throw new Error(`Rendered views made hostile requests:\n${hostile.join("\n")}`);
   }
+}
+
+async function expectCommentEditSurvivesRenderedView(window) {
+  await expectRenderedDiffText(window, "Intro paragraph, now changed.");
+  await waitForDiffSettled(window);
+  await clickDiffLineNumber(window, "additions", 3);
+  const editor = window.locator('textarea[aria-label="Review comment"]');
+  await editor.fill("Saved body");
+  await editor.press("Meta+Enter");
+  await window.getByRole("button", { name: "Edit review comment" }).click();
+  await editor.fill("Unsaved edit");
+  await window.getByRole("button", { name: "Show rendered view" }).click();
+  await window.locator(".rendered-view--markdown").waitFor({ timeout: 10_000 });
+  await window.getByRole("button", { name: "Show diff" }).click();
+  await editor.waitFor({ timeout: 10_000 });
+  if ((await editor.inputValue()) !== "Unsaved edit") {
+    throw new Error("Toggling the rendered view lost an unsaved comment edit");
+  }
+  await window.getByRole("button", { exact: true, name: "Cancel" }).click();
+  await window.locator("p").filter({ hasText: "Saved body" }).waitFor();
+  await window.getByRole("button", { name: "Delete review comment" }).click();
+  await window
+    .getByRole("button", { name: "Delete review comment" })
+    .waitFor({ state: "detached", timeout: 10_000 });
 }
 
 async function createChangedRepository(name = "visual-repo") {

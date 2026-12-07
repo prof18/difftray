@@ -237,19 +237,18 @@ See [Decision 0024](decisions/0024-diffs-rendering-engine.md).
 
 `packages/rendered-view` draws the rendered view of Markdown and HTML files. The
 desktop renderer loads it lazily for its rendered pane, and the phone diff surface
-bundles it. A diff renders as text. A Markdown file can render as React elements
-built from its mdast syntax tree: no HTML from the file is injected, raw HTML in the
-file shows as text, images are not loaded and links do not navigate; added blocks
-carry the addition colour, and when the old text is available, removed blocks show
-inline from the old side with the deletion colour. An HTML file can render as a static page in a frame with an empty
-`sandbox` attribute, whose document starts with the policy
-`default-src 'none'; style-src 'unsafe-inline'; img-src data:`. Scripts do not run,
-remote or relative resources do not load, and the frame makes no HTTP request. Links
-cannot navigate because the host policy has `frame-src 'none'`; CSS also makes most
-links unclickable. The phone bundle carries its own policy that allows only the
-SHA-256 hash of its inline script and has `frame-src 'none'`, and the desktop policy
-has `frame-src 'none'`.
-See [Decision 0051](decisions/0051-rendered-file-views.md).
+bundles it. A diff renders as text. A Markdown file can render as React elements built
+from its mdast syntax tree: no HTML from the file is injected, raw HTML in the file
+shows as text, images are not loaded and links do not navigate; in a changed file, a
+bar in the addition colour marks the blocks that hold added lines, and removed text is
+not shown. An HTML file can render as a static page in a frame with an empty `sandbox`
+attribute, whose document starts with the policy `default-src 'none'; style-src
+'unsafe-inline'; img-src data:`. Scripts do not run, remote or relative resources do
+not load, and the frame makes no HTTP request. Links cannot navigate because the host
+policy has `frame-src 'none'`; CSS also makes most links unclickable. The phone bundle
+carries its own policy that allows only the SHA-256 hash of its inline script and has
+`frame-src 'none'`, and the desktop policy has `frame-src 'none'`. See [Decision
+0051](decisions/0051-rendered-file-views.md).
 
 ## Styling Architecture
 

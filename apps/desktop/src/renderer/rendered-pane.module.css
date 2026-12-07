@@ -5,7 +5,6 @@
   --rendered-view-border: var(--border);
   --rendered-view-code-bg: var(--panel-2);
   --rendered-view-added: var(--diff-add-fg);
-  --rendered-view-removed: var(--diff-del-fg);
   --rendered-view-font: var(--font-sans);
   --rendered-view-mono: var(--font-mono);
   display: flex;
