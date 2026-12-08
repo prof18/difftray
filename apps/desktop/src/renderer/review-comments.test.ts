@@ -116,8 +116,8 @@ describe("review comment formatting and ordering", () => {
     ];
 
     expect([...commentCountsByPath(comments).entries()]).toEqual([
-      ["b.ts", 2],
-      ["a.ts", 1]
+      ["b.ts", { anchored: 2, outdated: 0 }],
+      ["a.ts", { anchored: 1, outdated: 0 }]
     ]);
     expect(sortReviewComments(comments).map((comment) => comment.id)).toEqual([
       "first",
@@ -237,14 +237,32 @@ describe("file comments and review notes", () => {
   it("counts line and file comments per path", () => {
     expect(commentCountsByPath(workspace.comments, workspace.fileComments)).toEqual(
       new Map([
-        ["a.ts", 2],
-        ["b.ts", 1]
+        ["a.ts", { anchored: 2, outdated: 0 }],
+        ["b.ts", { anchored: 1, outdated: 0 }]
       ])
     );
     expect(commentCountsByPath(workspace.comments)).toEqual(
       new Map([
-        ["a.ts", 1],
-        ["b.ts", 1]
+        ["a.ts", { anchored: 1, outdated: 0 }],
+        ["b.ts", { anchored: 1, outdated: 0 }]
+      ])
+    );
+  });
+
+  it("counts outdated comments apart from the ones on the current diff", () => {
+    expect(
+      commentCountsByPath(
+        [
+          ...workspace.comments,
+          { ...reviewComment("line-3", "c.ts", 3, 3), outdated: { excerpt: [] } }
+        ],
+        [{ ...fileComment("file-2", "a.ts"), outdated: { patch: [] } }]
+      )
+    ).toEqual(
+      new Map([
+        ["a.ts", { anchored: 1, outdated: 1 }],
+        ["b.ts", { anchored: 1, outdated: 0 }],
+        ["c.ts", { anchored: 0, outdated: 1 }]
       ])
     );
   });

@@ -77,6 +77,7 @@ describe("DiffToolbar file comment button", () => {
       root.render(
         <DiffToolbar
           commentCount={0}
+          outdatedCommentCount={0}
           copyDisabled={copyDisabled}
           copyPending={false}
           diffMode="unified"

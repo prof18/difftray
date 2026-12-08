@@ -663,6 +663,13 @@
   padding: 0 6px;
 }
 
+.outdatedCommentBadge {
+  composes: commentBadge;
+  border-color: var(--border-strong);
+  background: transparent;
+  color: var(--text-muted);
+}
+
 .fileName {
   display: flex;
   min-width: 0;

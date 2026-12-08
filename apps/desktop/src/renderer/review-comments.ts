@@ -182,14 +182,30 @@ export function formatReviewCommentLocation(
   return `${side} ${lineLabel} ${lineRange}`;
 }
 
+export type CommentCounts = {
+  /** Comments on the current diff. */
+  readonly anchored: number;
+  /** Comments whose code changed, shown in the Outdated group. */
+  readonly outdated: number;
+};
+
 export function commentCountsByPath(
   comments: readonly ReviewCommentView[],
   fileComments: readonly ReviewFileCommentView[] = []
-): ReadonlyMap<string, number> {
-  const counts = new Map<string, number>();
+): ReadonlyMap<string, CommentCounts> {
+  const counts = new Map<string, CommentCounts>();
 
   for (const comment of [...comments, ...fileComments]) {
-    counts.set(comment.path, (counts.get(comment.path) ?? 0) + 1);
+    const { anchored, outdated } = counts.get(comment.path) ?? {
+      anchored: 0,
+      outdated: 0
+    };
+    counts.set(
+      comment.path,
+      comment.outdated
+        ? { anchored, outdated: outdated + 1 }
+        : { anchored: anchored + 1, outdated }
+    );
   }
 
   return counts;

@@ -82,14 +82,15 @@ commit targets have no lineage.
 - **File comments.** A carried file comment matches when its file content is
   unchanged, or when its full stored patch excerpt equals the current patch with hunk
   headers ignored. Without a full excerpt, an unchanged patch identity decides.
-- **Outdated comments.** A comment or file comment that does not match takes the
-  file's current hash and keeps its lines, with `outdated_at` set. It stays visible in
-  the desktop's collapsed "Outdated (n)" group with its stored excerpt until it is
-  deleted, and it stays in the agent prompt after the line "Code changed since this
-  comment; verify it still applies.". Agent reads flag it `outdated: true` and learn
-  reports count it as `diff_changed`. The phone does not receive it. A later rewrite
-  tries to re-anchor it again. Re-anchoring and outdated comments apply to commit
-  reviews only; branch and working-tree comments keep the rule of ADR 0048.
+- **Outdated comments.** A comment or file comment that does not match takes the file's
+  current hash and keeps its lines, with `outdated_at` set. It stays visible in the
+  desktop's collapsed "Outdated (n)" group with its stored excerpt until it is deleted,
+  the file list and the diff header count it in a muted badge apart from the comments on
+  the current diff, and it stays in the agent prompt after the line "Code changed since
+  this comment; verify it still applies.". Agent reads flag it `outdated: true` and
+  learn reports count it as `diff_changed`. The phone does not receive it. A later
+  rewrite tries to re-anchor it again. Re-anchoring and outdated comments apply to
+  commit reviews only; branch and working-tree comments keep the rule of ADR 0048.
 - **The selection follows.** When a project's selection is a full commit SHA whose
   review was linked or now pairs with a newer commit on its anchor branch, the
   desktop switches the selection to the rewrite, walking at most 10 links or

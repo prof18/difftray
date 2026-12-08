@@ -7,6 +7,7 @@ import {
   Eye,
   GitBranch,
   MessageSquare,
+  MessageSquareDashed,
   MessageSquarePlus
 } from "lucide-react";
 
@@ -31,6 +32,7 @@ export function DiffToolbar({
   onStartFileComment,
   onToggleReviewed,
   onToggleViewMode,
+  outdatedCommentCount,
   refName,
   renderedViewAvailable,
   reportCommentCount,
@@ -50,6 +52,7 @@ export function DiffToolbar({
   readonly onStartFileComment: () => void;
   readonly onToggleReviewed: () => void;
   readonly onToggleViewMode: () => void;
+  readonly outdatedCommentCount: number;
   readonly refName: string;
   readonly renderedViewAvailable: boolean;
   readonly reportCommentCount: number;
@@ -92,9 +95,18 @@ export function DiffToolbar({
           {commentCount > 0 ? (
             <>
               <span>·</span>
-              <span className={styles.commentMeta}>
+              <span className={styles.commentMeta} title="Review comments">
                 <MessageSquare size={12} strokeWidth={1.4} aria-hidden />
                 {commentCount}
+              </span>
+            </>
+          ) : null}
+          {outdatedCommentCount > 0 ? (
+            <>
+              <span>·</span>
+              <span className={styles.outdatedCommentMeta} title="Outdated comments">
+                <MessageSquareDashed size={12} strokeWidth={1.4} aria-hidden />
+                {outdatedCommentCount}
               </span>
             </>
           ) : null}

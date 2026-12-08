@@ -247,6 +247,7 @@ describe("file list components", () => {
     const html = renderToStaticMarkup(
       <FileButton
         commentCount={2}
+        outdatedCommentCount={0}
         file={reviewFile("src/renderer/App.tsx", {
           additions: 7,
           deletions: 4,
@@ -261,7 +262,7 @@ describe("file list components", () => {
     );
 
     expect(html).toContain(
-      'aria-label="App.tsx modified changed after review, in src/renderer"'
+      'aria-label="App.tsx modified changed after review, in src/renderer, 2 comments"'
     );
     expect(html).toContain('aria-posinset="2"');
     expect(html).toContain('aria-setsize="5"');
@@ -283,10 +284,43 @@ describe("file list components", () => {
     );
   });
 
+  it("shows outdated comments in their own badge", () => {
+    const render = (commentCount: number, outdatedCommentCount: number) =>
+      renderToStaticMarkup(
+        <FileButton
+          commentCount={commentCount}
+          file={reviewFile("src/Foo.kt")}
+          isSelected={false}
+          onSelect={vi.fn()}
+          outdatedCommentCount={outdatedCommentCount}
+          position={1}
+          total={1}
+        />
+      );
+
+    const outdatedOnly = render(0, 1);
+    expect(outdatedOnly).not.toContain('title="Review comments"');
+    expect(outdatedOnly).toMatch(/title="Outdated comments"><svg.*?<\/svg>1</);
+
+    const both = render(2, 3);
+    expect(both).toMatch(/title="Review comments"><svg.*?<\/svg>2</);
+    expect(both).toMatch(/title="Outdated comments"><svg.*?<\/svg>3</);
+    // The row's label replaces its content for screen readers.
+    expect(both).toContain(
+      'aria-label="Foo.kt modified, in src, 2 comments, 3 outdated comments"'
+    );
+    expect(outdatedOnly).toContain(
+      'aria-label="Foo.kt modified, in src, 1 outdated comment"'
+    );
+
+    expect(render(2, 0)).not.toContain('title="Outdated comments"');
+  });
+
   it("renders root files without a directory line", () => {
     const html = renderToStaticMarkup(
       <FileButton
         commentCount={0}
+        outdatedCommentCount={0}
         file={reviewFile("README.md")}
         isSelected={false}
         onSelect={vi.fn()}
@@ -303,6 +337,7 @@ describe("file list components", () => {
     const html = renderToStaticMarkup(
       <FileButton
         commentCount={0}
+        outdatedCommentCount={0}
         file={reviewFile("src/schema.generated.ts")}
         isSelected={false}
         onSelect={vi.fn()}
@@ -319,6 +354,7 @@ describe("file list components", () => {
     const html = renderToStaticMarkup(
       <FileButton
         commentCount={0}
+        outdatedCommentCount={0}
         file={reviewFile("assets/preview.png", { additions: 0, deletions: 0 })}
         isSelected={false}
         onSelect={vi.fn()}

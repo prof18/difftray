@@ -199,14 +199,15 @@ on the desktop and on paired phones; agents write it through the CLI, and agent
 feedback carries attribution.
 
 On a commit review, a comment whose code moved follows it: Difftray finds its stored
-lines, with their context, in the current diff and moves the comment there. A
-comment or file comment whose code changed becomes outdated. Outdated comments show
-in a collapsed "Outdated (n)" group above the file's comments, each with the code it
-was written against and a delete button, and they stay until deleted. The agent
-report keeps them, with "Code changed since this comment; verify it still applies."
-before each one, and the phone does not show them. Branch and working-tree comments
-are hidden once their file's diff changes
-([ADR 0050](decisions/0050-commit-reviews-follow-rewrites.md)).
+lines, with their context, in the current diff and moves the comment there. A comment or
+file comment whose code changed becomes outdated. Outdated comments show in a collapsed
+"Outdated (n)" group above the file's comments, each with the code it was written
+against and a delete button, and they stay until deleted. The file list and the diff
+header count them in a muted badge, apart from the comments on the current diff. The
+agent report keeps them, with "Code changed since this comment; verify it still
+applies." before each one, and the phone does not show them. Branch and working-tree
+comments are hidden once their file's diff changes ([ADR
+0050](decisions/0050-commit-reviews-follow-rewrites.md)).
 
 Feedback keeps the code context it was written against. Saving a line comment stores
 the commented lines with a few lines around them, a file comment stores the file's

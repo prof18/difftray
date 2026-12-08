@@ -18,6 +18,7 @@ import {
   GitBranch,
   GitCommitHorizontal,
   MessageSquare,
+  MessageSquareDashed,
   PanelLeftClose,
   PanelLeftOpen,
   RefreshCw,
@@ -41,6 +42,7 @@ import {
   fileListVisibleWindow,
   nextFileListScrollTopForSelection
 } from "./file-list-virtualization.js";
+import type { CommentCounts } from "./review-comments.js";
 import {
   classList,
   fileListHeaderMetrics,
@@ -855,7 +857,7 @@ export function FileList({
   projectId,
   selectedPath
 }: {
-  readonly commentCountByPath: ReadonlyMap<string, number>;
+  readonly commentCountByPath: ReadonlyMap<string, CommentCounts>;
   readonly files: readonly ReviewFileView[];
   readonly onOpenInEditor: (path: string) => void;
   readonly onSelect: (path: string) => void;
@@ -1067,7 +1069,8 @@ export function FileList({
         >
           {renderedFiles.map((file, index) => (
             <FileButton
-              commentCount={commentCountByPath.get(file.path) ?? 0}
+              commentCount={commentCountByPath.get(file.path)?.anchored ?? 0}
+              outdatedCommentCount={commentCountByPath.get(file.path)?.outdated ?? 0}
               file={file}
               isSelected={selectedPath === file.path}
               key={file.path}
@@ -1143,12 +1146,17 @@ export function FileContextMenu({
   );
 }
 
+function countLabel(count: number, noun: string): string {
+  return count > 0 ? `, ${String(count)} ${noun}${count === 1 ? "" : "s"}` : "";
+}
+
 export const FileButton = memo(function FileButton({
   commentCount,
   file,
   isSelected,
   onContextMenu,
   onSelect,
+  outdatedCommentCount,
   position,
   total
 }: {
@@ -1160,6 +1168,7 @@ export const FileButton = memo(function FileButton({
     event: React.MouseEvent<HTMLButtonElement>
   ) => void;
   readonly onSelect: (path: string) => void;
+  readonly outdatedCommentCount: number;
   readonly position: number;
   readonly total: number;
 }): React.JSX.Element {
@@ -1167,7 +1176,7 @@ export const FileButton = memo(function FileButton({
 
   return (
     <button
-      aria-label={`${parts.filename} ${file.status}${file.invalidated ? " changed after review" : ""}${parts.dirname ? `, in ${parts.dirname}` : ""}`}
+      aria-label={`${parts.filename} ${file.status}${file.invalidated ? " changed after review" : ""}${parts.dirname ? `, in ${parts.dirname}` : ""}${countLabel(commentCount, "comment")}${countLabel(outdatedCommentCount, "outdated comment")}`}
       aria-posinset={position}
       aria-setsize={total}
       className={styles.fileItem}
@@ -1190,6 +1199,12 @@ export const FileButton = memo(function FileButton({
             <span className={styles.commentBadge} title="Review comments">
               <MessageSquare size={11} strokeWidth={1.4} aria-hidden />
               {commentCount}
+            </span>
+          ) : null}
+          {outdatedCommentCount > 0 ? (
+            <span className={styles.outdatedCommentBadge} title="Outdated comments">
+              <MessageSquareDashed size={11} strokeWidth={1.4} aria-hidden />
+              {outdatedCommentCount}
             </span>
           ) : null}
         </span>

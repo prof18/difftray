@@ -4583,7 +4583,14 @@ export function App(): React.JSX.Element {
               {selectedFile ? (
                 <>
                   <DiffToolbar
-                    commentCount={selectedComments.length + selectedFileComments.length}
+                    commentCount={
+                      anchoredSelectedComments.length +
+                      anchoredSelectedFileComments.length
+                    }
+                    outdatedCommentCount={
+                      outdatedSelectedComments.length +
+                      outdatedSelectedFileComments.length
+                    }
                     copyDisabled={loadState === "loading" || commentReportCopyPending}
                     copyPending={commentReportCopyPending}
                     diffMode={diffMode}

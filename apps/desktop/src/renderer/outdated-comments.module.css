@@ -19,7 +19,7 @@
   border: 1px solid transparent;
   border-radius: 6px;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-2);
   font: inherit;
   font-family: var(--font-sans);
   font-size: 12px;
@@ -30,7 +30,7 @@
 .toggle:hover {
   border-color: var(--border);
   background: var(--hover);
-  color: var(--text-2);
+  color: var(--text);
 }
 
 .toggle:focus-visible {

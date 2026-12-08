@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { ChevronDown, ChevronRight, FileText, MessageSquare, Trash2 } from "lucide-react";
+import {
+  ChevronDown,
+  ChevronRight,
+  FileText,
+  MessageSquare,
+  MessageSquareDashed,
+  Trash2
+} from "lucide-react";
 
 import { commentAttributionLabel } from "./feedback-attribution.js";
 import styles from "./outdated-comments.module.css";
@@ -41,6 +48,7 @@ export function OutdatedComments({
         type="button"
       >
         <Chevron size={13} strokeWidth={1.4} aria-hidden />
+        <MessageSquareDashed size={13} strokeWidth={1.4} aria-hidden />
         {`${OUTDATED_GROUP_LABEL} (${String(count)})`}
       </button>
       {expanded ? (

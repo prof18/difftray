@@ -8,6 +8,7 @@ describe("diff toolbar components", () => {
     const html = renderToStaticMarkup(
       <DiffToolbar
         commentCount={2}
+        outdatedCommentCount={0}
         copyDisabled={false}
         copyPending={false}
         diffMode="split"
@@ -62,10 +63,47 @@ describe("diff toolbar components", () => {
     );
   });
 
+  it("counts outdated comments apart from the ones on the current diff", () => {
+    const render = (commentCount: number, outdatedCommentCount: number) =>
+      renderToStaticMarkup(
+        <DiffToolbar
+          commentCount={commentCount}
+          copyDisabled={false}
+          copyPending={false}
+          diffMode="split"
+          diffSideFocus="both"
+          disabled={false}
+          file={reviewFile("src/Foo.kt")}
+          onCopyCommentsReport={vi.fn()}
+          onDiffSideFocusChange={vi.fn()}
+          onOpenEditor={vi.fn()}
+          onStartFileComment={vi.fn()}
+          onToggleReviewed={vi.fn()}
+          onToggleViewMode={vi.fn()}
+          outdatedCommentCount={outdatedCommentCount}
+          refName="commit abc123"
+          renderedViewAvailable={false}
+          reportCommentCount={0}
+          viewMode="diff"
+        />
+      );
+
+    const outdatedOnly = render(0, 1);
+    expect(outdatedOnly).not.toContain('title="Review comments"');
+    expect(outdatedOnly).toMatch(/title="Outdated comments"><svg.*?<\/svg>1</);
+
+    const both = render(2, 3);
+    expect(both).toMatch(/title="Review comments"><svg.*?<\/svg>2</);
+    expect(both).toMatch(/title="Outdated comments"><svg.*?<\/svg>3</);
+
+    expect(render(2, 0)).not.toContain('title="Outdated comments"');
+  });
+
   it("omits the directory and line stats when they carry no information", () => {
     const html = renderToStaticMarkup(
       <DiffToolbar
         commentCount={0}
+        outdatedCommentCount={0}
         copyDisabled={false}
         copyPending={false}
         diffMode="unified"
@@ -96,6 +134,7 @@ describe("diff toolbar components", () => {
       const html = renderToStaticMarkup(
         <DiffToolbar
           commentCount={0}
+          outdatedCommentCount={0}
           copyDisabled={false}
           copyPending={false}
           diffMode="split"
@@ -123,6 +162,7 @@ describe("diff toolbar components", () => {
     const html = renderToStaticMarkup(
       <DiffToolbar
         commentCount={0}
+        outdatedCommentCount={0}
         copyDisabled={true}
         copyPending={true}
         diffMode="unified"
@@ -209,6 +249,7 @@ describe("diff toolbar components", () => {
           onStartFileComment={vi.fn()}
           onToggleReviewed={vi.fn()}
           onToggleViewMode={vi.fn()}
+          outdatedCommentCount={0}
           refName="worktree"
           renderedViewAvailable={false}
           reportCommentCount={0}
@@ -274,6 +315,7 @@ function renderToolbarWithView(input: {
   return renderToStaticMarkup(
     <DiffToolbar
       commentCount={0}
+      outdatedCommentCount={0}
       copyDisabled={false}
       copyPending={false}
       diffMode="split"

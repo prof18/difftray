@@ -32,6 +32,11 @@
   font-weight: 600;
 }
 
+.outdatedCommentMeta {
+  composes: commentMeta;
+  color: var(--text-muted);
+}
+
 .fileName,
 .diffFileName {
   overflow: hidden;
