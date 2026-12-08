@@ -1845,8 +1845,14 @@ app.on("activate", () => {
   void activateReviewWindow();
 });
 app.on("second-instance", (_event, _argv, _cwd, additionalData) => {
-  if (!isBackgroundAgentLaunch(additionalData))
+  if (!isBackgroundAgentLaunch(additionalData)) {
     void app.whenReady().then(activateReviewWindow);
+    return;
+  }
+  // The CLI launches the app when it finds no endpoint, so this one's may be gone.
+  void agentControlServer?.republish().catch((error: unknown) => {
+    console.error("Failed to republish the agent endpoint", error);
+  });
 });
 
 const servicesReady = app.whenReady().then(async () => {

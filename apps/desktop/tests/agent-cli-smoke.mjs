@@ -400,6 +400,16 @@ async function runMatrix() {
     "quiet doctor, cold open, exact nested/symlinked linked worktree, concurrent warm opens"
   );
 
+  // macOS deletes files in /tmp that were not used for 3 days.
+  await rm(quiet.endpoint);
+  const reconnected = await cli(quiet, ["doctor"]);
+  assert.equal(reconnected.result.instanceId, hello.result.instanceId);
+  await until(
+    () => processIds(quiet).length === 1,
+    "the extra background launch to exit"
+  );
+  results.push("a running app publishes its endpoint again after the file was deleted");
+
   const siblingRoot = await realpath(sibling);
   const labelSet = ["worktree", "label", "set", "--repo", siblingRoot, "--label"];
   const labeled = await cli(quiet, [...labelSet, "  Checkout rework 🚀  "]);

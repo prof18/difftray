@@ -144,7 +144,7 @@ prints the endpoint token.
 
 The CLI launches only its own bundle executable, with the standard streams detached and the Electron runtime injection variables removed from its environment. Difftray canonicalizes every profile before Electron acquires its single-instance lock or opens storage. A background second-instance launch does not focus the UI, but a normal launch or an explicit open does. Context reads use the same connection path without opening a window.
 
-The socket lives beneath a per-user, profile-hashed directory with mode 0700. Socket and endpoint metadata must be owned by the current user with mode 0600. The app rejects existing unsafe paths instead of repairing them. It publishes the endpoint only after it verifies the socket permissions, independent of the launching shell’s umask.
+The socket lives beneath a per-user, profile-hashed directory with mode 0700. Socket and endpoint metadata must be owned by the current user with mode 0600. The app rejects existing unsafe paths instead of repairing them. It publishes the endpoint only after it verifies the socket permissions, independent of the launching shell’s umask. macOS deletes files in `/tmp` that were not used for three days, so the endpoint file of a long-running app can disappear. The CLI then finds no endpoint and launches its bundle in the background, and the running app answers that second-instance launch by publishing the same endpoint again.
 
 Connections are capped at 16, incomplete requests at five seconds, and authenticated dispatch plus response drain at 120 seconds. Disconnects cancel pending opens; queued expired selections never execute.
 

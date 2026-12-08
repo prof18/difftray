@@ -236,9 +236,27 @@ export async function startAgentControlServer(options: AgentControlServerOptions
     });
   });
   let closing: Promise<void> | undefined;
+  let republishing: Promise<void> | undefined;
+  /**
+   * Publishes the endpoint file again when it is gone: macOS deletes files in /tmp
+   * that were not used for 3 days, while the socket and this process stay.
+   */
+  const republish = (): Promise<void> => {
+    if (closing) return Promise.resolve();
+    republishing ??= (async () => {
+      if (!(await readAgentEndpoint(endpoint.profilePath)))
+        await publishAgentEndpoint(endpoint);
+    })().finally(() => {
+      republishing = undefined;
+    });
+    return republishing;
+  };
   const close = (): Promise<void> => {
     closing ??= (async () => {
       try {
+        await republishing?.catch(() => {
+          /* The caller of republish reports it. */
+        });
         await removeAgentEndpoint(endpoint);
       } finally {
         for (const socket of clients) socket.destroy();
@@ -280,7 +298,7 @@ export async function startAgentControlServer(options: AgentControlServerOptions
       );
     await options.beforePublish?.();
     await publishAgentEndpoint(endpoint);
-    return { endpoint, close };
+    return { endpoint, close, republish };
   } catch (error) {
     await close();
     throw error;

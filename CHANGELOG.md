@@ -17,6 +17,11 @@
   in the file list, and the agent gets them with a note to check that they still
   apply.
 
+### Fixed
+
+- The agent CLI reaches an app that has been running for days instead of failing with
+  a startup timeout.
+
 ## 0.0.20 - 2026-11-26
 
 ### Added

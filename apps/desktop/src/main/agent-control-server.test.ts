@@ -1,4 +1,4 @@
-import { chmod, lstat, mkdtemp, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, lstat, mkdtemp, realpath, rm, unlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import net from "node:net";
@@ -320,6 +320,27 @@ describe("agent control socket", () => {
     await expect(lstat(agentSocketPaths(profilePath).socketPath)).rejects.toMatchObject({
       code: "ENOENT"
     });
+  });
+  it("publishes its endpoint again after the file was cleaned from /tmp", async () => {
+    const { server } = await fixture();
+    const { profilePath } = server.endpoint;
+    const { endpointPath } = agentSocketPaths(profilePath);
+    const before = await lstat(endpointPath);
+    await server.republish();
+    expect((await lstat(endpointPath)).ino).toBe(before.ino);
+
+    await unlink(endpointPath);
+    await Promise.all([server.republish(), server.republish()]);
+    expect(await readAgentEndpoint(profilePath)).toEqual(server.endpoint);
+    expect((await lstat(endpointPath)).mode & 0o777).toBe(0o600);
+  });
+  it("leaves no endpoint behind when a republish meets a close", async () => {
+    const { server } = await fixture();
+    const { profilePath } = server.endpoint;
+    await unlink(agentSocketPaths(profilePath).endpointPath);
+    await Promise.all([server.republish(), server.close()]);
+    await server.republish();
+    expect(await readAgentEndpoint(profilePath, { requireSocket: false })).toBeNull();
   });
   it("never replaces an active socket even with a claimed profile lock", async () => {
     const { server, identity: ownIdentity } = await fixture();
