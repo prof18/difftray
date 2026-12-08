@@ -265,7 +265,10 @@ export function createReviewContextService(
         path: state.path,
         ...(summary.oldPath ? { previousPath: summary.oldPath } : {}),
         diffHash: state.diffHash,
-        kind: summary.content.kind,
+        kind:
+          summary.content.kind === "binary" && !summary.binary
+            ? "text"
+            : summary.content.kind,
         visible: state.visible
       }))
       .sort((a, b) => (a.path < b.path ? -1 : a.path > b.path ? 1 : 0));

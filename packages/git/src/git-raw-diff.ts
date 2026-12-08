@@ -10,6 +10,7 @@ export type NameStatusDiff = {
 
 export type DiffStat = {
   readonly additions: number;
+  readonly binary?: true;
   readonly deletions: number;
 };
 
@@ -74,40 +75,38 @@ export function parseRawDiffs(output: string): readonly NameStatusDiff[] {
   return diffs;
 }
 
+/** Parses `git diff --numstat -z`, whose paths are literal. */
 export function parseDiffStats(output: string): ReadonlyMap<string, DiffStat> {
   const stats = new Map<string, DiffStat>();
+  const records = output.split("\0");
 
-  for (const line of output.split("\n")) {
-    if (line.length === 0) {
+  for (let index = 0; index < records.length; index += 1) {
+    const [rawAdditions, rawDeletions, ...pathParts] = (records[index] ?? "").split("\t");
+    let filePath = pathParts.join("\t");
+
+    if (!rawAdditions || !rawDeletions) {
       continue;
     }
 
-    const [rawAdditions, rawDeletions, ...pathParts] = line.split("\t");
-    const filePath = normalizeNumstatPath(pathParts.join("\t"));
+    // A rename leaves the path empty; the old and the new path follow.
+    if (filePath.length === 0) {
+      filePath = records[index + 2] ?? "";
+      index += 2;
+    }
 
-    if (!rawAdditions || !rawDeletions || filePath.length === 0) {
+    if (filePath.length === 0) {
       continue;
     }
 
     stats.set(filePath, {
       additions: numberStat(rawAdditions),
+      // Numstat prints "-" instead of the line counts of a binary file.
+      ...(rawAdditions === "-" ? { binary: true as const } : {}),
       deletions: numberStat(rawDeletions)
     });
   }
 
   return stats;
-}
-
-export function normalizeNumstatPath(filePath: string): string {
-  const braceRename = /^(?<prefix>.*)\{.* => (?<next>.*)\}(?<suffix>.*)$/.exec(filePath);
-
-  if (braceRename?.groups?.next !== undefined) {
-    return `${braceRename.groups.prefix ?? ""}${braceRename.groups.next}${braceRename.groups.suffix ?? ""}`;
-  }
-
-  const plainRename = /^.* => (?<next>.*)$/.exec(filePath);
-
-  return plainRename?.groups?.next ?? filePath;
 }
 
 function statusFromRawStatusCode(code: string): NameStatusDiff["status"] {

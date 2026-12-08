@@ -21,6 +21,8 @@
 
 - The agent CLI reaches an app that has been running for days instead of failing with
   a startup timeout.
+- `review files` lists text files as text instead of binary.
+- Files with accented or other non-ASCII names show their changed line counts.
 
 ## 0.0.20 - 2026-11-26
 

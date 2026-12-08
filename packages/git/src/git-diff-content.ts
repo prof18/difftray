@@ -187,9 +187,10 @@ export async function summarizeUntrackedDiff(
   // Keep summaries fingerprint-only, but count small text files before selection.
   const bytes =
     fileStat.size <= maxTextSnapshotBytes ? await readFile(filePath) : undefined;
+  const text = bytes !== undefined && !isBinary(bytes);
   let additions = 0;
 
-  if (bytes && !isBinary(bytes)) {
+  if (text) {
     for (const byte of bytes) {
       if (byte === 10) additions += 1;
     }
@@ -198,6 +199,7 @@ export async function summarizeUntrackedDiff(
 
   return {
     additions,
+    ...(text ? {} : { binary: true as const }),
     content: {
       kind: "binary",
       ...(bytes ? binaryFingerprint(bytes) : await fingerprintFile(filePath))

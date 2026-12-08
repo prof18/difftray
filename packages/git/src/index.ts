@@ -177,6 +177,11 @@ export type GitLoadedFileDiff = {
 
 export type GitFileDiffSummary = Omit<GitLoadedFileDiff, "content"> & {
   readonly additions: number;
+  /**
+   * The file is binary. Summaries fingerprint text files too, so content.kind
+   * "binary" alone does not tell.
+   */
+  readonly binary?: true;
   readonly content: GitLoadedFileDiff["content"];
   readonly deletions: number;
 };
@@ -950,6 +955,7 @@ async function loadTrackedDiffSummaries(
       );
       const result: GitFileDiffSummary = {
         additions: statsByPath.get(nameStatus.newPath)?.additions ?? 0,
+        ...(statsByPath.get(nameStatus.newPath)?.binary ? { binary: true as const } : {}),
         content,
         deletions: statsByPath.get(nameStatus.newPath)?.deletions ?? 0,
         ...(nameStatus.newMode ? { newMode: nameStatus.newMode } : {}),
@@ -1005,6 +1011,7 @@ async function loadDiffStats(
   const output = await gitOutput(repoPath, [
     "diff",
     "--numstat",
+    "-z",
     "--find-renames",
     ...diffArgs,
     ...(pathspecs.length > 0 ? ["--", ...pathspecs] : [])

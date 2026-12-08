@@ -38,6 +38,44 @@ function fixture() {
 }
 
 describe("explicit review contexts", () => {
+  it("lists text files as text and binary files as binary", async () => {
+    const { root, service } = fixture();
+    const binary = (last: number) => Buffer.from([0x89, 0x50, 0, 0, last]);
+    writeFileSync(path.join(root, "logo.png"), binary(1));
+    writeFileSync(path.join(root, "caffè.kt"), "val a = 1\n");
+    writeFileSync(path.join(root, 'caffè "1".png'), binary(1));
+    writeFileSync(path.join(root, "moved.kt"), "val moved = 1\n");
+    git(root, "add", ".");
+    git(root, "commit", "-m", "files");
+    writeFileSync(path.join(root, "file.txt"), "changed\n");
+    writeFileSync(path.join(root, "logo.png"), binary(2));
+    writeFileSync(path.join(root, "caffè.kt"), "val a = 2\n");
+    writeFileSync(path.join(root, 'caffè "1".png'), binary(2));
+    git(root, "mv", "moved.kt", "renamed.kt");
+    writeFileSync(path.join(root, "new.kt"), "val b = 1\n");
+    writeFileSync(path.join(root, "new.png"), binary(3));
+    const kinds = async (selector: Parameters<typeof service.inspect>[1]) =>
+      Object.fromEntries(
+        (await service.inspect(root, selector)).files.map((file) => [
+          file.path,
+          file.kind
+        ])
+      );
+    const expected = {
+      "caffè.kt": "text",
+      'caffè "1".png': "binary",
+      "file.txt": "text",
+      "logo.png": "binary",
+      "new.kt": "text",
+      "new.png": "binary",
+      "renamed.kt": "text"
+    };
+    expect(await kinds({ kind: "working-tree" })).toEqual(expected);
+
+    git(root, "add", ".");
+    git(root, "commit", "-m", "change");
+    expect(await kinds({ kind: "commit", commit: "HEAD" })).toEqual(expected);
+  });
   it("registers distinct linked worktrees without opening tabs, freezes selected mode and visibility", async () => {
     const { root, store, service } = fixture();
     const linked = `${root}-linked`;

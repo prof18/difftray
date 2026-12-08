@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  normalizeNumstatPath,
-  parseDiffStats,
-  parseRawDiffs
-} from "../src/git-raw-diff.js";
+import { parseDiffStats, parseRawDiffs } from "../src/git-raw-diff.js";
 
 describe("parseRawDiffs", () => {
   it("parses added, deleted, and modified raw diff records", () => {
@@ -77,20 +73,22 @@ describe("parseRawDiffs", () => {
 });
 
 describe("parseDiffStats", () => {
-  it("parses numstat lines and normalizes renamed paths", () => {
+  it("parses numstat -z records with literal and renamed paths", () => {
     expect([
-      ...parseDiffStats("3\t2\tsrc/{old => new}.ts\n-\t-\tassets/logo.png\n")
+      ...parseDiffStats(
+        [
+          "3\t2\t",
+          "src/old.ts",
+          "src/new.ts",
+          "1\t0\ta => b.ts",
+          '-\t-\tassets/"logo".png',
+          ""
+        ].join("\0")
+      )
     ]).toEqual([
       ["src/new.ts", { additions: 3, deletions: 2 }],
-      ["assets/logo.png", { additions: 0, deletions: 0 }]
+      ["a => b.ts", { additions: 1, deletions: 0 }],
+      ['assets/"logo".png', { additions: 0, binary: true, deletions: 0 }]
     ]);
-  });
-});
-
-describe("normalizeNumstatPath", () => {
-  it("normalizes brace and plain rename forms", () => {
-    expect(normalizeNumstatPath("src/{old => new}.ts")).toBe("src/new.ts");
-    expect(normalizeNumstatPath("src/old.ts => src/new.ts")).toBe("src/new.ts");
-    expect(normalizeNumstatPath("src/stable.ts")).toBe("src/stable.ts");
   });
 });

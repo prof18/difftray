@@ -776,6 +776,16 @@ describe("working tree diff loading", () => {
     ]);
   });
 
+  it("counts the changed lines of a file with a non-ASCII name", async () => {
+    const repo = await createRepo();
+    await writeFile(path.join(repo, "caffè.txt"), "one\n");
+    await git(repo, "add", ".");
+
+    expect((await loadWorkingTreeDiffSummaries(repo)).files).toEqual([
+      expect.objectContaining({ additions: 1, deletions: 0, newPath: "caffè.txt" })
+    ]);
+  });
+
   it("treats oversized untracked text files as fingerprint-only content", async () => {
     const repo = await createRepo();
     const bytes = Buffer.alloc(2_200_000, "u");
