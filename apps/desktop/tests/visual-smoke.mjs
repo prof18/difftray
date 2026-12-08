@@ -2048,7 +2048,7 @@ async function captureDarkVariant(window, name) {
 async function expectSinceReviewView(app, window) {
   const sinceReviewNotice =
     "Changes since your last review. Switch to Full diff to comment.";
-  await expectSelectedFile(window, "schema.generated.ts");
+  await expectSelectedFile(window, "zz-notes.md");
   await window
     .getByRole("button", { name: /tracked\.txt modified.*changed after review/ })
     .click();
@@ -2114,8 +2114,8 @@ async function expectSinceReviewView(app, window) {
     .waitFor({ timeout: 10_000 });
   await group.waitFor({ state: "hidden", timeout: 10_000 });
 
-  await window.getByRole("button", { name: /schema\.generated\.ts/ }).click();
-  await expectSelectedFile(window, "schema.generated.ts");
+  await window.getByRole("button", { name: /zz-notes\.md/ }).click();
+  await expectSelectedFile(window, "zz-notes.md");
 }
 
 // At the narrow window with either file pane width, the toolbar and the row under it
