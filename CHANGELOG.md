@@ -1,12 +1,18 @@
 # Changelog
 
-## Unreleased
+## 0.0.21 - 2026-12-09
 
 ### Added
 
+- Read Markdown and HTML files rendered: a toolbar toggle and View › Toggle Rendered
+  View switch the selected file between the diff and the rendered page, with changed
+  Markdown blocks marked. Settings can open these files rendered by default. On the
+  phone you can also comment on a Markdown block from the rendered view.
 - See what changed since your last review: a file that changed after you reviewed
   it can show only the new changes, on the desktop and on the phone. Difftray keeps
   a copy of the reviewed text in its own database for this.
+- Filter the file list by review state: two toggles in the Filter files field show
+  only unreviewed or only reviewed files, on the desktop and on the phone.
 
 ### Improved
 
