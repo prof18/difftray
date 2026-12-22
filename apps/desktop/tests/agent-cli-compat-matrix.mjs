@@ -9,8 +9,10 @@ import {
   COMPANION_PROTOCOL_VERSION,
   encodeBase64Url,
   openEnvelope,
-  sealEnvelope
+  sealEnvelope,
+  sealRequestV2
 } from "../../../packages/companion-protocol/dist/index.js";
+import { nodeNoiseCrypto } from "../src/main/companion/node-noise-crypto.ts";
 
 function assertLegacy(value) {
   if (Array.isArray(value)) return value.forEach(assertLegacy);
@@ -24,6 +26,61 @@ function assertLegacy(value) {
     );
     assertLegacy(entry);
   }
+}
+
+/** Pairs a second device with encryption version 2 and returns its request function. */
+async function pairVersion2({ baseUrl, page }) {
+  const handshakeResponse = await fetch(`${baseUrl}/companion/v2/handshake`, {
+    signal: AbortSignal.timeout(10_000)
+  });
+  assert.equal(handshakeResponse.status, 200);
+  const { serverPublicKey } = await handshakeResponse.json();
+  const keys = nodeNoiseCrypto.generateKeyPair();
+  const deviceKeyPair = {
+    publicKey: encodeBase64Url(keys.publicKey),
+    secretKey: encodeBase64Url(keys.secretKey)
+  };
+  const exchange = async (route, plaintext, requestId, purpose = "request") => {
+    const { openResponse, request } = sealRequestV2({
+      crypto: nodeNoiseCrypto,
+      deviceKeyPair,
+      plaintext,
+      purpose,
+      serverPublicKey
+    });
+    const response = await fetch(`${baseUrl}${route}`, {
+      method: "POST",
+      body: JSON.stringify(request),
+      signal: AbortSignal.timeout(10_000)
+    });
+    const opened = openResponse(await response.json());
+    assert.ok(opened, "fixture version 2 response must authenticate and decrypt");
+    assert.equal(opened.value.requestId, requestId);
+    return opened.value;
+  };
+  const pairing = await page.evaluate(() => window.difftray.startCompanionPairing());
+  const requestId = randomUUID();
+  const paired = await exchange(
+    "/companion/v1/pair",
+    {
+      body: {
+        deviceId: randomUUID(),
+        deviceName: "Ephemeral version 2 client",
+        devicePublicKey: deviceKeyPair.publicKey,
+        platform: "android",
+        protocolVersion: COMPANION_PROTOCOL_VERSION,
+        secret: pairing.qrPayload.secret
+      },
+      method: "POST",
+      path: "/companion/v1/pair",
+      requestId,
+      ts: new Date().toISOString()
+    },
+    requestId,
+    "pair"
+  );
+  assert.equal(paired.body.status, "approved");
+  return exchange;
 }
 
 /** Exercise the fixture application's real companion, without persisted device keys. */
@@ -153,10 +210,16 @@ export async function runCompatMatrix({
     });
     assert.equal(paired.status, "approved");
     const projectRoute = `/companion/v1/projects/${encodeURIComponent(context.projectId)}`;
-    for (const supportsAttribution of [false, true]) {
+    const requestV2 = await pairVersion2({ baseUrl, page });
+    for (const { supportsAttribution, version } of [
+      { supportsAttribution: false, version: 1 },
+      { supportsAttribution: true, version: 2 },
+      { supportsAttribution: true, version: 1 }
+    ]) {
       const request = async (route) => {
         const requestId = randomUUID();
-        const response = await exchange(
+        const send = version === 1 ? exchange : requestV2;
+        const response = await send(
           route,
           {
             method: "GET",
@@ -205,6 +268,7 @@ export async function runCompatMatrix({
       }
     }
     results.push(
+      "actual packaged companion encryption version 1 and version 2: pairing and requests of both on one desktop",
       "actual packaged companion encrypted legacy/current capability matrix: CLI line, range, file and overall attribution"
     );
   } finally {

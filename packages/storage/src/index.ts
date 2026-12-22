@@ -190,8 +190,11 @@ import {
 } from "./project-tab-order.js";
 import {
   getAppSettings,
+  getCompanionFutureMessageTimes,
   getCompanionServerKeyPair,
   getProjectSettings,
+  setCompanionFutureMessageTimes,
+  type CompanionMessageTimes,
   type CompanionServerKeyPairRecord,
   upsertAppSettings,
   upsertCompanionServerKeyPair,
@@ -238,7 +241,10 @@ export {
   type ReviewResetTrigger,
   type ThemeMode
 } from "./settings.js";
-export { type CompanionServerKeyPairRecord } from "./settings-store.js";
+export {
+  type CompanionMessageTimes,
+  type CompanionServerKeyPairRecord
+} from "./settings-store.js";
 export type {
   RepositoryCatalogCandidate,
   RepositoryCatalogRecord,
@@ -346,6 +352,8 @@ export type DifftrayStorage = {
     input: FindReviewBaselineInput
   ) => ReviewBaselineRecord | null;
   readonly getAppSettings: () => AppSettingsRecord;
+  /** Times of accepted companion messages that were later than their arrival. */
+  readonly getCompanionFutureMessageTimes: () => CompanionMessageTimes;
   readonly getCompanionServerKeyPair: () => CompanionServerKeyPairRecord | null;
   readonly getProject: (id: string) => StoredProjectRecord | null;
   readonly getProjectByPath: (path: string) => StoredProjectRecord | null;
@@ -484,6 +492,7 @@ export type DifftrayStorage = {
   readonly setWorktreeLabel: (input: SetWorktreeLabelInput) => WorktreeLabelRecord;
   readonly touchCompanionDeviceLastSeen: (id: string) => void;
   readonly upsertProject: (project: ProjectRecord) => void;
+  readonly setCompanionFutureMessageTimes: (times: CompanionMessageTimes) => void;
   readonly upsertAppSettings: (settings: AppSettingsRecord) => void;
   readonly upsertCompanionDevice: (device: CompanionDeviceInput) => void;
   readonly upsertCompanionServerKeyPair: (keyPair: CompanionServerKeyPairRecord) => void;
@@ -539,6 +548,7 @@ export function openStorage(filename: string): DifftrayStorage {
       findCompanionDeviceByPublicKey(db, publicKey),
     findReviewBaseline: (input) => findReviewBaseline(db, input),
     getAppSettings: () => getAppSettings(db),
+    getCompanionFutureMessageTimes: () => getCompanionFutureMessageTimes(db),
     getCompanionServerKeyPair: () => getCompanionServerKeyPair(db),
     getProject: (id) => getProject(db, "id", id),
     getProjectByPath: (projectPath) => getProject(db, "path", projectPath),
@@ -651,6 +661,9 @@ export function openStorage(filename: string): DifftrayStorage {
     },
     upsertProject: (project) => {
       upsertProject(db, project);
+    },
+    setCompanionFutureMessageTimes: (times) => {
+      setCompanionFutureMessageTimes(db, times);
     },
     upsertAppSettings: (settings) => {
       upsertAppSettings(db, settings);

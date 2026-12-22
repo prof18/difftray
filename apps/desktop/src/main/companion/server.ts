@@ -2,13 +2,27 @@ import { createServer, type Server as HttpServer } from "node:http";
 
 import {
   COMPANION_PROTOCOL_VERSION,
+  isRequestV2,
+  type CompanionErrorBody,
   type CompanionServerEvent,
-  type EncryptedEnvelope
+  type EncryptedEnvelope,
+  type FrameChannelV2,
+  type RequestV2
 } from "@difftray/companion-protocol";
 import { WebSocket, WebSocketServer, type RawData } from "ws";
 
-import { createCompanionApi, type CompanionDeps } from "./api.js";
-import { createCompanionRouter } from "./router.js";
+import {
+  companionError,
+  createCompanionApi,
+  createPairingRoutesV2,
+  type CompanionDeps
+} from "./api.js";
+import {
+  createCompanionEncryptionV2,
+  refusalResponse,
+  type CompanionEncryptionV2
+} from "./encryption-v2.js";
+import { companionBodyLimitBytes, createCompanionRouter } from "./router.js";
 
 export type CompanionServer = {
   readonly broadcast: (event: CompanionServerEvent) => void;
@@ -17,10 +31,14 @@ export type CompanionServer = {
   readonly stop: () => Promise<void>;
 };
 
+type SocketMessage = CompanionServerEvent | { readonly kind: "pong" };
+
 type ConnectedSocket = {
   readonly deviceId: string;
-  readonly devicePublicKey: string;
   lastSeenAt: number;
+  /** Null when the frame does not come from the paired device. */
+  readonly open: (frame: unknown) => { readonly body: unknown } | null;
+  readonly send: (body: SocketMessage) => void;
   readonly socket: WebSocket;
 };
 
@@ -36,11 +54,18 @@ export function createCompanionServer(
     readonly idleSweepIntervalMs?: number;
   } = {}
 ): CompanionServer {
-  const router = createCompanionRouter(createCompanionApi(deps), deps.companionEnvelope);
+  const encryptionV2 = createCompanionEncryptionV2({ storage: deps.storage });
+  const router = createCompanionRouter(createCompanionApi(deps), deps.companionEnvelope, {
+    encryption: encryptionV2,
+    pairingRoutes: createPairingRoutesV2(deps)
+  });
   const httpServer = createServer((request, response) => {
     void router(request, response);
   });
-  const webSocketServer = new WebSocketServer({ noServer: true });
+  const webSocketServer = new WebSocketServer({
+    maxPayload: companionBodyLimitBytes,
+    noServer: true
+  });
   const sockets = new Set<ConnectedSocket>();
   const idleTimeoutMs = options.idleTimeoutMs ?? WS_IDLE_TIMEOUT_MS;
   const idleSweepIntervalMs = options.idleSweepIntervalMs ?? defaultIdleSweepIntervalMs;
@@ -54,6 +79,9 @@ export function createCompanionServer(
 
     webSocketServer.handleUpgrade(request, socket, head, (webSocket) => {
       let connected: ConnectedSocket | undefined;
+      // The library closes the socket after an invalid or too large frame. Without a
+      // listener, its error would end the app.
+      webSocket.on("error", () => undefined);
       const authTimeout = setTimeout(() => {
         closeUnauthorized(webSocket);
       }, webSocketAuthTimeoutMs);
@@ -66,48 +94,35 @@ export function createCompanionServer(
         }
       });
       webSocket.once("message", (data) => {
-        const envelope = readWebSocketEnvelope(data);
+        const frame = parseFrame(data);
 
-        if (!envelope.ok) {
-          closeUnauthorized(webSocket);
-          return;
-        }
+        try {
+          const accepted = isRequestV2(frame)
+            ? acceptSocketV2(encryptionV2, webSocket, frame)
+            : acceptSocketV1(deps, webSocket, frame);
 
-        const verified = deps.companionEnvelope.verifyWebSocketAuthEnvelope(
-          envelope.value
-        );
-
-        if (!verified.ok) {
-          if (verified.reason === "revoked") {
-            sendWebSocketBody(deps, webSocket, verified.device.devicePublicKey, {
-              kind: "device_revoked"
-            });
+          if (!accepted) {
+            closeUnauthorized(webSocket);
+            return;
           }
-          closeUnauthorized(webSocket);
+
+          clearTimeout(authTimeout);
+          connected = accepted;
+          sockets.add(connected);
+          connected.send({
+            kind: "hello",
+            protocolVersion: COMPANION_PROTOCOL_VERSION,
+            serverName: deps.serverIdentity().serverName
+          });
+        } catch {
+          closeFailed(webSocket);
           return;
         }
 
-        clearTimeout(authTimeout);
-        connected = {
-          deviceId: verified.device.deviceId,
-          devicePublicKey: verified.device.devicePublicKey,
-          lastSeenAt: Date.now(),
-          socket: webSocket
-        };
-        sockets.add(connected);
-        sendWebSocketBody(deps, webSocket, verified.device.devicePublicKey, {
-          kind: "hello",
-          protocolVersion: COMPANION_PROTOCOL_VERSION,
-          serverName: deps.serverIdentity().serverName
-        });
-        void replayProjectListInvalidation(
-          deps,
-          webSocket,
-          verified.device.devicePublicKey
-        );
+        void replayProjectListInvalidation(deps, connected);
         webSocket.on("message", (message) => {
           if (connected) {
-            handleAuthenticatedWebSocketMessage(deps, connected, message);
+            handleAuthenticatedWebSocketMessage(connected, message);
           }
         });
       });
@@ -116,8 +131,8 @@ export function createCompanionServer(
 
   return {
     broadcast: (event) => {
-      for (const { devicePublicKey, socket } of sockets) {
-        sendWebSocketBody(deps, socket, devicePublicKey, event);
+      for (const connected of sockets) {
+        connected.send(event);
       }
     },
     revokeDevice: (deviceId) => {
@@ -126,9 +141,7 @@ export function createCompanionServer(
           continue;
         }
 
-        sendWebSocketBody(deps, connected.socket, connected.devicePublicKey, {
-          kind: "device_revoked"
-        });
+        connected.send({ kind: "device_revoked" });
         sockets.delete(connected);
         connected.socket.close(1008, "Device revoked");
       }
@@ -169,6 +182,8 @@ export function createCompanionServer(
         httpServer.listen(preferredPort, preferredPort === 0 ? "127.0.0.1" : "0.0.0.0");
       }),
     stop: async () => {
+      encryptionV2.stop();
+
       if (idleSweepTimer) {
         clearInterval(idleSweepTimer);
         idleSweepTimer = undefined;
@@ -185,10 +200,124 @@ export function createCompanionServer(
   };
 }
 
-async function replayProjectListInvalidation(
+/** Returns null when the first frame is refused; the caller closes the socket. */
+function acceptSocketV1(
   deps: CompanionDeps,
   socket: WebSocket,
-  devicePublicKey: string
+  frame: unknown
+): ConnectedSocket | null {
+  const envelope = readWebSocketEnvelope(frame);
+
+  if (!envelope.ok) {
+    return null;
+  }
+
+  const verified = deps.companionEnvelope.verifyWebSocketAuthEnvelope(envelope.value);
+
+  if (!verified.ok) {
+    if (verified.reason === "revoked") {
+      sendWebSocketBody(deps, socket, verified.device.devicePublicKey, {
+        kind: "device_revoked"
+      });
+    }
+
+    return null;
+  }
+
+  const { deviceId, devicePublicKey } = verified.device;
+
+  return {
+    deviceId,
+    lastSeenAt: Date.now(),
+    open: (nextFrame) => {
+      const nextEnvelope = readWebSocketEnvelope(nextFrame);
+
+      if (!nextEnvelope.ok) {
+        return null;
+      }
+
+      const opened = deps.companionEnvelope.openWebSocketClientEnvelope({
+        devicePublicKey,
+        envelope: nextEnvelope.value
+      });
+
+      return opened.ok ? opened : null;
+    },
+    send: (body) => sendWebSocketBody(deps, socket, devicePublicKey, body),
+    socket
+  };
+}
+
+/** Returns null when the first frame is refused; the caller closes the socket. */
+function acceptSocketV2(
+  encryption: CompanionEncryptionV2,
+  socket: WebSocket,
+  frame: RequestV2
+): ConnectedSocket | null {
+  const exchange = encryption.open(frame, "events");
+
+  if (!exchange?.device) {
+    return null;
+  }
+
+  const { device, plaintext, refusal } = exchange;
+  let channel: FrameChannelV2 | undefined;
+
+  // The first body is the answer to the first frame, whatever it says.
+  const send = (body: CompanionErrorBody | SocketMessage): void => {
+    if (socket.readyState !== WebSocket.OPEN) {
+      return;
+    }
+
+    if (channel) {
+      socket.send(JSON.stringify(channel.seal(body)));
+      return;
+    }
+
+    const answer = exchange.respond(body);
+    channel = answer.channel;
+    socket.send(JSON.stringify(answer.response));
+  };
+
+  if (refusal === "revoked") {
+    send({ kind: "device_revoked" });
+    return null;
+  }
+
+  if (refusal || plaintext.kind !== "auth") {
+    send(refusalResponse(refusal ?? "invalid").body);
+    return null;
+  }
+
+  try {
+    encryption.accept(exchange);
+  } catch {
+    send(companionError("internal", "Internal server error"));
+    return null;
+  }
+
+  return {
+    deviceId: device.deviceId,
+    lastSeenAt: Date.now(),
+    open: (nextFrame) => {
+      const opened = channel?.open(nextFrame);
+
+      if (!opened || !encryption.isActiveDevice(device.devicePublicKey)) {
+        return null;
+      }
+
+      encryption.markSeen(device);
+
+      return { body: opened.value };
+    },
+    send,
+    socket
+  };
+}
+
+async function replayProjectListInvalidation(
+  deps: CompanionDeps,
+  connected: ConnectedSocket
 ): Promise<void> {
   try {
     const firstProject = (
@@ -201,7 +330,7 @@ async function replayProjectListInvalidation(
     // Protocol-v1 mobile releases invalidate the complete project list for any
     // workspace change. Replaying one event after hello closes the race where a
     // background summary finished before an older client authenticated.
-    sendWebSocketBody(deps, socket, devicePublicKey, {
+    connected.send({
       kind: "workspace_changed",
       projectId: firstProject?.id ?? noCurrentProjectId,
       reason: "filesystem"
@@ -212,33 +341,24 @@ async function replayProjectListInvalidation(
 }
 
 function handleAuthenticatedWebSocketMessage(
-  deps: CompanionDeps,
   connected: ConnectedSocket,
   data: RawData
 ): void {
-  const envelope = readWebSocketEnvelope(data);
+  try {
+    const opened = connected.open(parseFrame(data));
 
-  if (!envelope.ok) {
-    closeUnauthorized(connected.socket);
-    return;
-  }
+    if (!opened) {
+      closeUnauthorized(connected.socket);
+      return;
+    }
 
-  const opened = deps.companionEnvelope.openWebSocketClientEnvelope({
-    devicePublicKey: connected.devicePublicKey,
-    envelope: envelope.value
-  });
+    connected.lastSeenAt = Date.now();
 
-  if (!opened.ok) {
-    closeUnauthorized(connected.socket);
-    return;
-  }
-
-  connected.lastSeenAt = Date.now();
-
-  if (isWebSocketPing(opened.body)) {
-    sendWebSocketBody(deps, connected.socket, connected.devicePublicKey, {
-      kind: "pong"
-    });
+    if (isWebSocketPing(opened.body)) {
+      connected.send({ kind: "pong" });
+    }
+  } catch {
+    closeFailed(connected.socket);
   }
 }
 
@@ -246,7 +366,7 @@ function sendWebSocketBody(
   deps: CompanionDeps,
   socket: WebSocket,
   devicePublicKey: string,
-  body: CompanionServerEvent | { readonly kind: "pong" }
+  body: SocketMessage
 ): void {
   if (socket.readyState !== WebSocket.OPEN) {
     return;
@@ -262,17 +382,18 @@ function sendWebSocketBody(
   );
 }
 
-function readWebSocketEnvelope(
-  data: RawData
-): { readonly ok: true; readonly value: EncryptedEnvelope } | { readonly ok: false } {
-  let parsed: unknown;
-
+/** Undefined when the frame is not JSON. */
+function parseFrame(data: RawData): unknown {
   try {
-    parsed = JSON.parse(webSocketDataToString(data)) as unknown;
+    return JSON.parse(webSocketDataToString(data)) as unknown;
   } catch {
-    return { ok: false };
+    return undefined;
   }
+}
 
+function readWebSocketEnvelope(
+  parsed: unknown
+): { readonly ok: true; readonly value: EncryptedEnvelope } | { readonly ok: false } {
   if (typeof parsed !== "object" || parsed === null) {
     return { ok: false };
   }
@@ -326,6 +447,11 @@ function closeUnauthorized(socket: WebSocket): void {
   ) {
     socket.close(1008, "Unauthorized");
   }
+}
+
+/** For a failure of the desktop, such as a locked database. */
+function closeFailed(socket: WebSocket): void {
+  socket.close(1011, "Internal server error");
 }
 
 function closeWebSocketServer(server: WebSocketServer): Promise<void> {

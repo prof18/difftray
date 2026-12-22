@@ -130,6 +130,7 @@ describe("profile storage bootstrap", { timeout: 30_000 }, () => {
         themeMode: "dark",
         wrapDiffLines: false
       });
+      source.setCompanionFutureMessageTimes({ "device-1": 1 });
       source.upsertCompanionServerKeyPair({
         publicKey: "production-public-key",
         secretKey: "production-secret-key"
@@ -164,6 +165,7 @@ describe("profile storage bootstrap", { timeout: 30_000 }, () => {
         })
       );
       expect(destination.getCompanionServerKeyPair()).toBeNull();
+      expect(destination.getCompanionFutureMessageTimes()).toEqual({});
       expect(destination.listCompanionDevices()).toEqual([]);
       destination.close();
 

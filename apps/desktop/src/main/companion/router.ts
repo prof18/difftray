@@ -4,11 +4,18 @@ import os from "node:os";
 
 import {
   COMPANION_PROTOCOL_VERSION,
-  type EncryptedEnvelope
+  isRequestV2,
+  type EncryptedEnvelope,
+  type RequestV2
 } from "@difftray/companion-protocol";
 
-import { companionError, type CompanionHandler } from "./api.js";
-import type { CompanionEnvelopeVerifier } from "./auth.js";
+import { companionError, type CompanionHandler, type CompanionResponse } from "./api.js";
+import { readCompanionCapabilities, type CompanionEnvelopeVerifier } from "./auth.js";
+import {
+  refusalResponse,
+  type CompanionEncryptionV2,
+  type ExchangeV2
+} from "./encryption-v2.js";
 
 export type RouteDefinition = {
   readonly handler: CompanionHandler;
@@ -17,10 +24,11 @@ export type RouteDefinition = {
   readonly requiresAuth?: boolean;
 };
 
-const bodyLimitBytes = 256 * 1024;
+export const companionBodyLimitBytes = 256 * 1024;
 const HANDSHAKE_RATE_LIMIT_PER_MINUTE = 120;
 const requestWindowMs = 60_000;
 const urlLimitBytes = 4096;
+const pairStatusPath = /^\/companion\/v1\/pair\/[^/]+$/;
 
 type RateBucket = {
   count: number;
@@ -29,11 +37,86 @@ type RateBucket = {
 
 export function createCompanionRouter(
   routes: readonly RouteDefinition[],
-  envelopeVerifier: CompanionEnvelopeVerifier
+  envelopeVerifier: CompanionEnvelopeVerifier,
+  v2: {
+    readonly encryption: CompanionEncryptionV2;
+    readonly pairingRoutes: readonly RouteDefinition[];
+  }
 ) {
   const buckets = new Map<string, RateBucket>();
   const allowedHosts = new Set(["localhost", os.hostname().toLowerCase()]);
   allowedHosts.add(`${os.hostname().toLowerCase()}.local`);
+  const authenticatedRoutes = routes.filter((route) => route.requiresAuth);
+
+  async function answerV2(
+    request: RequestV2,
+    pathname: string,
+    response: ServerResponse
+  ): Promise<void> {
+    // Only the two pairing paths accept an unknown phone key.
+    const isPairing = pathname === "/companion/v1/pair" || pairStatusPath.test(pathname);
+    const exchange = v2.encryption.open(request, isPairing ? "pair" : "request");
+
+    if (!exchange) {
+      writeJson(response, 401, companionError("unauthorized", "Unauthorized"));
+      return;
+    }
+
+    const result = await handleV2(
+      exchange,
+      pathname,
+      isPairing ? v2.pairingRoutes : authenticatedRoutes
+    ).catch(() => ({
+      body: companionError("internal", "Internal server error"),
+      status: 500
+    }));
+
+    writeJson(response, result.status, v2.encryption.sealResponse(exchange, result));
+  }
+
+  /** Every result is encrypted, so this must not write a response itself. */
+  async function handleV2(
+    exchange: ExchangeV2,
+    pathname: string,
+    candidates: readonly RouteDefinition[]
+  ): Promise<CompanionResponse> {
+    const { device, devicePublicKey, plaintext, refusal } = exchange;
+    const { method, requestId } = plaintext;
+
+    if (refusal) {
+      return refusalResponse(refusal);
+    }
+
+    if (typeof method !== "string" || typeof requestId !== "string") {
+      return refusalResponse("invalid");
+    }
+
+    v2.encryption.accept(exchange);
+
+    if (plaintext.path !== pathname) {
+      return { body: companionError("unauthorized", "Unauthorized"), status: 401 };
+    }
+
+    const routeMatch = matchRoutes(
+      candidates.filter((route) => route.method === method),
+      method,
+      pathname
+    )[0];
+
+    if (!routeMatch) {
+      return { body: companionError("not_found", "Route not found"), status: 404 };
+    }
+
+    return await routeMatch.route.handler({
+      body: plaintext.body,
+      capabilities: readCompanionCapabilities(plaintext.capabilities),
+      device,
+      devicePublicKey: device ? null : devicePublicKey,
+      params: routeMatch.params,
+      // The query of the URL is not encrypted.
+      query: new URLSearchParams()
+    });
+  }
 
   return async function route(
     request: IncomingMessage,
@@ -57,6 +140,13 @@ export function createCompanionRouter(
         return;
       }
 
+      const body = await readRequestBody(request);
+
+      if (request.method === "POST" && body.ok && isRequestV2(body.value)) {
+        await answerV2(body.value, url.pathname, response);
+        return;
+      }
+
       const routeMatches = matchRoutes(routes, request.method ?? "GET", url.pathname);
 
       if (routeMatches.length === 0) {
@@ -68,8 +158,6 @@ export function createCompanionRouter(
         writeJson(response, 401, companionError("unauthorized", "Unauthorized"));
         return;
       }
-
-      const body = await readRequestBody(request);
 
       if (!body.ok) {
         writeJson(response, body.status, companionError("bad_request", body.error));
@@ -116,6 +204,7 @@ export function createCompanionRouter(
               body: verified.body,
               capabilities: verified.capabilities ?? [],
               device: verified.device,
+              devicePublicKey: null,
               params: routeMatch.params,
               query: new URLSearchParams()
             })
@@ -148,6 +237,7 @@ export function createCompanionRouter(
         body: body.value,
         capabilities: [],
         device: null,
+        devicePublicKey: null,
         params: routeMatch.params,
         query: url.searchParams
       });
@@ -201,7 +291,7 @@ function consumeRateLimit(
 }
 
 function rateLimitFor(method: string, pathname: string): number {
-  if (method === "GET" && pathname === "/companion/v1/handshake") {
+  if (method === "GET" && /^\/companion\/v[12]\/handshake$/.test(pathname)) {
     return HANDSHAKE_RATE_LIMIT_PER_MINUTE;
   }
 
@@ -209,7 +299,7 @@ function rateLimitFor(method: string, pathname: string): number {
     return 10;
   }
 
-  if (method === "GET" && /^\/companion\/v1\/pair\/[^/]+$/.test(pathname)) {
+  if ((method === "GET" || method === "POST") && pairStatusPath.test(pathname)) {
     return 40;
   }
 
@@ -239,6 +329,9 @@ function rateLimitFor(method: string, pathname: string): number {
 }
 
 function rateLimitBucketKey(method: string, pathname: string): string {
+  if (method === "POST" && pairStatusPath.test(pathname)) {
+    return "POST:/companion/v1/pair/:pairRequestId";
+  }
   if (pathname === "/companion/v1/projects/worktree-availability") {
     return `${method}:/companion/v1/projects/worktree-availability`;
   }
@@ -365,7 +458,7 @@ async function readRequestBody(
     const buffer = Buffer.from(chunk);
     byteLength += buffer.length;
 
-    if (byteLength > bodyLimitBytes) {
+    if (byteLength > companionBodyLimitBytes) {
       return { error: "Request body is too large", ok: false, status: 413 };
     }
 

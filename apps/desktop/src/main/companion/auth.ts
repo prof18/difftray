@@ -112,7 +112,11 @@ export type CompanionAuthManager = {
   readonly cancelPairing: () => void;
   readonly denyPairRequest: (id: string) => PairRequestDecisionResult;
   readonly getActivePairingSession: () => CompanionPairingSessionView | null;
-  readonly getPairRequestStatus: (id: string) => PairRequestStatusResult;
+  /** With a phone key, answers only for the phone that sent the pair request. */
+  readonly getPairRequestStatus: (
+    id: string,
+    devicePublicKey?: string | null
+  ) => PairRequestStatusResult;
   readonly listPendingPairRequests: () => readonly PendingPairRequestView[];
   readonly pairDevice: (request: PairRequestBody) => PairDeviceResult;
   readonly startPairing: () => CompanionPairingSessionView;
@@ -404,7 +408,7 @@ export function createCompanionEnvelopeVerifier(input: {
   };
 }
 
-function readCompanionCapabilities(input: unknown): readonly string[] {
+export function readCompanionCapabilities(input: unknown): readonly string[] {
   if (!Array.isArray(input) || !input.every((value) => typeof value === "string")) {
     return [];
   }
@@ -599,6 +603,7 @@ export function createCompanionAuthManager(input: {
 
       pendingRequests.delete(id);
       resolvedRequests.set(id, {
+        devicePublicKey: request.requestBody.devicePublicKey,
         expiresAt: request.expiresAt,
         status: "denied"
       });
@@ -607,8 +612,14 @@ export function createCompanionAuthManager(input: {
       return { status: "denied" };
     },
     getActivePairingSession: () => pairingSessions.getActivePairingSession(),
-    getPairRequestStatus: (id) => {
+    getPairRequestStatus: (id, devicePublicKey) => {
       const request = pendingRequests.get(id);
+      const requestedBy =
+        request?.requestBody.devicePublicKey ?? resolvedRequests.get(id)?.devicePublicKey;
+
+      if (devicePublicKey !== undefined && devicePublicKey !== requestedBy) {
+        return { reason: "not_found", status: "rejected" };
+      }
 
       if (request) {
         if (isExpiredPendingRequest(request)) {
@@ -628,7 +639,7 @@ export function createCompanionAuthManager(input: {
 
       const resolved = resolvedRequests.get(id);
 
-      if (resolved?.status === "approved" && resolved.devicePublicKey) {
+      if (resolved?.status === "approved") {
         return {
           devicePublicKey: resolved.devicePublicKey,
           status: "approved"
@@ -797,12 +808,12 @@ type PendingPairRequest = {
 };
 
 type ResolvedPairRequest = {
-  readonly devicePublicKey?: string;
+  readonly devicePublicKey: string;
   readonly expiresAt: string;
   readonly status: "approved" | "denied";
 };
 
-function getOrCreateCompanionServerKeyPair(storage: DifftrayStorage): {
+export function getOrCreateCompanionServerKeyPair(storage: DifftrayStorage): {
   readonly publicKey: string;
   readonly secretKey: string;
 } {
