@@ -307,7 +307,7 @@ function charAt(input: string, index: number): string {
   return char;
 }
 
-function utf8Encode(input: string): Uint8Array {
+export function utf8Encode(input: string): Uint8Array {
   const escaped = encodeURIComponent(input);
   const bytes: number[] = [];
 
@@ -329,7 +329,7 @@ function utf8Encode(input: string): Uint8Array {
   return new Uint8Array(bytes);
 }
 
-function utf8Decode(input: Uint8Array): string {
+export function utf8Decode(input: Uint8Array): string {
   let escaped = "";
 
   for (const byte of input) {
