@@ -25,6 +25,7 @@ export {
   type SealEnvelopeInput
 } from "./envelope.js";
 export {
+  ENCODED_PUBLIC_KEY_LENGTH,
   isRequestV2,
   openRequestV2,
   sealRequestV2,

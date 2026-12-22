@@ -191,10 +191,20 @@ export class CompanionLifecycleController {
     };
 
     if (active) {
-      active.server.broadcast({ kind: "server_stopping" });
-      await active.advertisement?.stop();
-      await active.advertiser.destroy();
-      await active.server.stop();
+      try {
+        active.server.broadcast({ kind: "server_stopping" });
+      } catch {
+        // The phones notice the closed socket. The server must stop in any case.
+      }
+
+      // Before any wait: a new server can start while this one stops, and it does not
+      // know the messages that this one still takes.
+      const serverStopped = active.server.stop();
+      const stopAdvertising = async (): Promise<void> => {
+        await active.advertisement?.stop();
+        await active.advertiser.destroy();
+      };
+      await Promise.all([serverStopped, stopAdvertising()]);
     }
   }
 

@@ -97,6 +97,25 @@ describe("encryption version 2 envelopes", () => {
   });
 
   it("refuses a pairing message as a request", () => {
+    // Every other implementation must use exactly these texts.
+    for (const [purpose, prologue] of [
+      ["pair", "difftray-companion-v2/pair"],
+      ["request", "difftray-companion-v2/request"],
+      ["events", "difftray-companion-v2/events"]
+    ] as const) {
+      const received = readNoiseExchange({
+        crypto: nodeNoiseCrypto,
+        message: decodeBase64Url(seal({ purpose }).request.m),
+        prologue: new TextEncoder().encode(prologue),
+        remotePublicKey: decodeBase64Url(phoneKeys.publicKey),
+        staticKeyPair: {
+          publicKey: decodeBase64Url(desktopKeys.publicKey),
+          secretKey: decodeBase64Url(desktopKeys.secretKey)
+        }
+      });
+      expect(new TextDecoder().decode(received?.payload)).toBe('{"ts":"now"}');
+    }
+
     const { request } = seal({ purpose: "pair" });
 
     expect(open(request, "request")).toBeNull();
@@ -189,6 +208,10 @@ function open(
 const forgedSecretKey = encodeBase64Url(new Uint8Array(32).fill(0x77));
 const forgedSecret = new Uint8Array(32).fill(0xff);
 
+function isForgedSecret(data: Uint8Array): boolean {
+  return encodeBase64Url(data) === encodeBase64Url(forgedSecret);
+}
+
 /** Uses a shared secret of 32 zero bytes wherever the forged secret key is used. */
 function forgingCrypto(ephemeralPublicKey?: Uint8Array): NoiseCrypto {
   return {
@@ -200,7 +223,7 @@ function forgingCrypto(ephemeralPublicKey?: Uint8Array): NoiseCrypto {
       })
     }),
     hmacSha256: (key, data) =>
-      nodeNoiseCrypto.hmacSha256(key, data === forgedSecret ? new Uint8Array(32) : data),
+      nodeNoiseCrypto.hmacSha256(key, isForgedSecret(data) ? new Uint8Array(32) : data),
     x25519: (secretKey, publicKey) =>
       encodeBase64Url(secretKey) === forgedSecretKey
         ? forgedSecret

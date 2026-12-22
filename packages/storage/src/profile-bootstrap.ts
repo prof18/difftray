@@ -6,6 +6,7 @@ import { runMigrations } from "./schema.js";
 
 const isolatedCompanionSettingKeys = [
   "companion_enabled",
+  "companion_future_message_times",
   "companion_port",
   "companion_server_pk",
   "companion_server_sk"

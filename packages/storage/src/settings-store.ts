@@ -181,6 +181,22 @@ export function upsertCompanionServerKeyPair(
   upsertAppSetting(db, "companion_server_sk", keyPair.secretKey);
 }
 
+/** Times in milliseconds by device id. */
+export type CompanionMessageTimes = Readonly<Record<string, number>>;
+
+export function getCompanionFutureMessageTimes(db: DatabaseSync): CompanionMessageTimes {
+  return JSON.parse(
+    getAppSetting(db, "companion_future_message_times") ?? "{}"
+  ) as CompanionMessageTimes;
+}
+
+export function setCompanionFutureMessageTimes(
+  db: DatabaseSync,
+  times: CompanionMessageTimes
+): void {
+  upsertAppSetting(db, "companion_future_message_times", JSON.stringify(times));
+}
+
 function upsertAppSetting(db: DatabaseSync, key: string, value: string): void {
   db.prepare(
     `

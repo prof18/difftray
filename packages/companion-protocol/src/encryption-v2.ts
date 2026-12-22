@@ -10,6 +10,9 @@ import {
 /** A message of one purpose does not decrypt as a message of another one. */
 export type EncryptionPurpose = "events" | "pair" | "request";
 
+/** 32 bytes in base64url without padding. */
+export const ENCODED_PUBLIC_KEY_LENGTH = 43;
+
 /** Carries message 1 of the exchange, always from the phone. */
 export type RequestV2 = {
   readonly devicePk: string;
@@ -101,6 +104,11 @@ export function openRequestV2(input: {
   readonly request: RequestV2;
   readonly serverKeyPair: EncodedKeyPair;
 }): OpenedRequestV2 | null {
+  // Before any decoding: anybody can send a text of any length.
+  if (input.request.devicePk.length !== ENCODED_PUBLIC_KEY_LENGTH) {
+    return null;
+  }
+
   const message = readMessage(input.request);
   const devicePublicKey = readBytes(input.request.devicePk);
 

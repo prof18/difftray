@@ -318,7 +318,8 @@ conflicts, lost-response retries, restart and expired-context receipt replay.
 The invalidation matrix exercises Git and context freshness failures. The
 compatibility matrix starts the fixture's actual companion through preload,
 pairs fresh ephemeral keys and compares encrypted responses with and without
-the attribution capability. Legacy responses recursively omit attribution and
+the attribution capability. It pairs one device with encryption version 1 and one with
+version 2 and reads the workspace with both. Legacy responses recursively omit attribution and
 note-version fields; current responses preserve all four scopes' attribution.
 The label matrix (`agent-cli-label-matrix.mjs`) sets and resets worktree labels.
 The learn matrix (`agent-cli-learn-matrix.mjs`) writes feedback in two worktrees of

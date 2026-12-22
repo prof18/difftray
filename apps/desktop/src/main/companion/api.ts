@@ -58,7 +58,8 @@ import type { DifftrayStorage } from "@difftray/storage";
 import type {
   CompanionAuthManager,
   CompanionDeviceContext,
-  CompanionEnvelopeVerifier
+  CompanionEnvelopeVerifier,
+  PairRequestStatusResult
 } from "./auth.js";
 import type { RouteDefinition } from "./router.js";
 import {
@@ -212,6 +213,8 @@ export type CompanionHandlerInput = {
   readonly body: unknown;
   readonly capabilities: readonly string[];
   readonly device: CompanionDeviceContext | null;
+  /** The phone key of a pairing message in encryption version 2, otherwise null. */
+  readonly devicePublicKey: string | null;
   readonly params: ReadonlyMap<string, string>;
   readonly query: URLSearchParams;
 };
@@ -269,23 +272,14 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
 
   const routes: RouteDefinition[] = [
     {
-      handler: () => {
-        const identity = deps.serverIdentity();
-
-        return {
-          body: {
-            appVersion: identity.appVersion,
-            pairingOpen: false,
-            protocolVersion: COMPANION_PROTOCOL_VERSION,
-            serverId: identity.serverId,
-            serverName: identity.serverName,
-            serverPublicKey: identity.serverPublicKey
-          },
-          status: 200
-        };
-      },
+      handler: () => handshakeResponse(deps),
       method: "GET",
       path: "/companion/v1/handshake"
+    },
+    {
+      handler: () => handshakeResponse(deps),
+      method: "GET",
+      path: "/companion/v2/handshake"
     },
     {
       handler: ({ body }) => {
@@ -298,63 +292,11 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
           };
         }
 
-        const parsed = parsePairRequestBody(openedPairEnvelope.body);
-
-        if (!parsed.ok) {
-          return sealPairResponse(
-            deps,
-            openedPairEnvelope.devicePublicKey,
-            badRequest(parsed.error)
-          );
-        }
-
-        if (parsed.value.devicePublicKey !== openedPairEnvelope.devicePublicKey) {
-          return sealPairResponse(
-            deps,
-            openedPairEnvelope.devicePublicKey,
-            badRequest("devicePublicKey must match envelope sender")
-          );
-        }
-
-        if (parsed.value.protocolVersion !== COMPANION_PROTOCOL_VERSION) {
-          return sealPairResponse(deps, openedPairEnvelope.devicePublicKey, {
-            body: companionError("protocol_mismatch", "Unsupported protocol version"),
-            status: 400
-          });
-        }
-
-        const result = deps.companionAuth.pairDevice(parsed.value);
-
-        if (result.status === "approved") {
-          const identity = deps.serverIdentity();
-
-          return sealPairResponse(deps, openedPairEnvelope.devicePublicKey, {
-            body: {
-              serverId: identity.serverId,
-              serverName: identity.serverName,
-              status: "approved"
-            },
-            status: 200
-          });
-        }
-
-        if (result.status === "pending") {
-          return sealPairResponse(deps, openedPairEnvelope.devicePublicKey, {
-            body: {
-              pairRequestId: result.pairRequestId,
-              status: "pending"
-            },
-            status: 202
-          });
-        }
-
-        return sealPairResponse(deps, openedPairEnvelope.devicePublicKey, {
-          body: companionError(
-            result.reason === "pairing_expired" ? "pairing_expired" : "unauthorized",
-            pairingFailureMessage(result.reason)
-          ),
-          status: 401
-        });
+        return sealPairResponse(
+          deps,
+          openedPairEnvelope.devicePublicKey,
+          pairDevice(deps, openedPairEnvelope.body, openedPairEnvelope.devicePublicKey)
+        );
       },
       method: "POST",
       path: "/companion/v1/pair"
@@ -390,53 +332,14 @@ export function createCompanionApi(deps: CompanionDeps): readonly RouteDefinitio
     },
     {
       handler: ({ params }) => {
-        const pairRequestId = params.get("pairRequestId");
+        const result = deps.companionAuth.getPairRequestStatus(
+          params.get("pairRequestId") ?? ""
+        );
+        const response = pairStatusResponse(deps, result);
 
-        if (!pairRequestId) {
-          return {
-            body: companionError("not_found", "Pair request not found"),
-            status: 404
-          };
-        }
-
-        const result = deps.companionAuth.getPairRequestStatus(pairRequestId);
-
-        if (result.status === "pending") {
-          return sealPairResponse(deps, result.devicePublicKey, {
-            body: { status: "pending" },
-            status: 200
-          });
-        }
-
-        if (result.status === "approved") {
-          const identity = deps.serverIdentity();
-
-          return sealPairResponse(deps, result.devicePublicKey, {
-            body: {
-              serverId: identity.serverId,
-              serverName: identity.serverName,
-              status: "approved"
-            },
-            status: 200
-          });
-        }
-
-        if (result.status === "denied") {
-          return {
-            body: companionError("forbidden", "Pair request was denied"),
-            status: 403
-          };
-        }
-
-        return result.reason === "pairing_expired"
-          ? {
-              body: companionError("pairing_expired", "Pairing has expired"),
-              status: 410
-            }
-          : {
-              body: companionError("not_found", "Pair request not found"),
-              status: 404
-            };
+        return result.status === "approved" || result.status === "pending"
+          ? sealPairResponse(deps, result.devicePublicKey, response)
+          : response;
       },
       method: "GET",
       path: "/companion/v1/pair/:pairRequestId"
@@ -1361,6 +1264,135 @@ function badRequest(message: string): CompanionResponse {
   return {
     body: companionError("bad_request", message),
     status: 400
+  };
+}
+
+/** The pairing calls of encryption version 2; the router decrypts and encrypts them. */
+export function createPairingRoutesV2(deps: CompanionDeps): readonly RouteDefinition[] {
+  return [
+    {
+      handler: ({ body, devicePublicKey }) => pairDevice(deps, body, devicePublicKey),
+      method: "POST",
+      path: "/companion/v1/pair"
+    },
+    {
+      handler: ({ devicePublicKey, params }) =>
+        pairStatusResponse(
+          deps,
+          deps.companionAuth.getPairRequestStatus(
+            params.get("pairRequestId") ?? "",
+            devicePublicKey
+          )
+        ),
+      method: "GET",
+      path: "/companion/v1/pair/:pairRequestId"
+    }
+  ];
+}
+
+function handshakeResponse(deps: CompanionDeps): CompanionResponse {
+  const identity = deps.serverIdentity();
+
+  return {
+    body: {
+      appVersion: identity.appVersion,
+      pairingOpen: false,
+      protocolVersion: COMPANION_PROTOCOL_VERSION,
+      serverId: identity.serverId,
+      serverName: identity.serverName,
+      serverPublicKey: identity.serverPublicKey
+    },
+    status: 200
+  };
+}
+
+function pairDevice(
+  deps: CompanionDeps,
+  body: unknown,
+  senderPublicKey: string | null
+): CompanionResponse {
+  const parsed = parsePairRequestBody(body);
+
+  if (!parsed.ok) {
+    return badRequest(parsed.error);
+  }
+
+  if (parsed.value.devicePublicKey !== senderPublicKey) {
+    return badRequest("devicePublicKey must match envelope sender");
+  }
+
+  if (parsed.value.protocolVersion !== COMPANION_PROTOCOL_VERSION) {
+    return {
+      body: companionError("protocol_mismatch", "Unsupported protocol version"),
+      status: 400
+    };
+  }
+
+  const result = deps.companionAuth.pairDevice(parsed.value);
+
+  if (result.status === "approved") {
+    return pairApprovedResponse(deps);
+  }
+
+  if (result.status === "pending") {
+    return {
+      body: {
+        pairRequestId: result.pairRequestId,
+        status: "pending"
+      },
+      status: 202
+    };
+  }
+
+  return {
+    body: companionError(
+      result.reason === "pairing_expired" ? "pairing_expired" : "unauthorized",
+      pairingFailureMessage(result.reason)
+    ),
+    status: 401
+  };
+}
+
+function pairStatusResponse(
+  deps: CompanionDeps,
+  result: PairRequestStatusResult
+): CompanionResponse {
+  if (result.status === "pending") {
+    return { body: { status: "pending" }, status: 200 };
+  }
+
+  if (result.status === "approved") {
+    return pairApprovedResponse(deps);
+  }
+
+  if (result.status === "denied") {
+    return {
+      body: companionError("forbidden", "Pair request was denied"),
+      status: 403
+    };
+  }
+
+  return result.reason === "pairing_expired"
+    ? {
+        body: companionError("pairing_expired", "Pairing has expired"),
+        status: 410
+      }
+    : {
+        body: companionError("not_found", "Pair request not found"),
+        status: 404
+      };
+}
+
+function pairApprovedResponse(deps: CompanionDeps): CompanionResponse {
+  const identity = deps.serverIdentity();
+
+  return {
+    body: {
+      serverId: identity.serverId,
+      serverName: identity.serverName,
+      status: "approved"
+    },
+    status: 200
   };
 }
 

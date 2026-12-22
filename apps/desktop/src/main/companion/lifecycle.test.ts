@@ -122,6 +122,24 @@ describe("CompanionLifecycleController", () => {
     });
   });
 
+  it("stops the server also when the shutdown cannot be broadcast", async () => {
+    const server = fakeServer();
+    server.broadcast.mockImplementation(() => {
+      throw new Error("database is locked");
+    });
+    const controller = new CompanionLifecycleController({
+      ...allowedDiscoveryOptions,
+      createAdvertiser: () => fakeAdvertiser([]),
+      createServer: () => server,
+      serverIdentity: () => serverIdentity
+    });
+
+    await controller.applySettings(settings({ companionEnabled: true }));
+    await controller.applySettings(settings({ companionEnabled: false }));
+
+    expect(server.stop).toHaveBeenCalledOnce();
+  });
+
   it("does not let an older teardown stop the state of a re-enabled server", async () => {
     let finishTeardown: (() => void) | undefined;
     const teardown = new Promise<void>((resolve) => {
@@ -145,6 +163,8 @@ describe("CompanionLifecycleController", () => {
     await controller.applySettings(settings({ companionEnabled: true }));
     const stopping = controller.applySettings(settings({ companionEnabled: false }));
     await vi.waitFor(() => expect(oldAdvertisement.stop).toHaveBeenCalledOnce());
+    // Both servers must never take messages at the same time.
+    expect(oldServer.stop).toHaveBeenCalledOnce();
     await controller.applySettings(settings({ companionEnabled: true }));
     callbacks[0]?.({ status: "advertising", name: "Integration Mac" });
     finishTeardown?.();

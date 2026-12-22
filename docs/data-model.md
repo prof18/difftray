@@ -427,6 +427,10 @@ repositories:
 - `show_since_review`
 - `project_tab_order_json`
 
+`companion_future_message_times` is not a preference. It holds, as JSON by device id, the
+latest time of an accepted companion message that was later than its arrival. See
+[Repeated Messages](companion-protocol.md#repeated-messages).
+
 `project_tab_order_json` stores the ordered open-project IDs as JSON. The
 `project_tabs_explicit_v1` key marks that the tab order has been initialized;
 before that marker exists, existing projects are treated as initially open and
