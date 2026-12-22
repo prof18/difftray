@@ -25,6 +25,29 @@ export {
   type SealEnvelopeInput
 } from "./envelope.js";
 export {
+  isRequestV2,
+  openRequestV2,
+  sealRequestV2,
+  type EncodedKeyPair,
+  type EncryptionPurpose,
+  type FrameChannelV2,
+  type OpenedRequestV2,
+  type RequestV2,
+  type ResponseV2,
+  type SealedRequestV2
+} from "./encryption-v2.js";
+export {
+  readNoiseExchange,
+  startNoiseExchange,
+  type AesGcmDecryptInput,
+  type AesGcmEncryptInput,
+  type NoiseCrypto,
+  type NoiseKeyPair,
+  type NoiseTransport,
+  type ReceivedNoiseExchange,
+  type StartedNoiseExchange
+} from "./noise.js";
+export {
   parseCompanionServerEvent,
   parseCreateCommentBody,
   parseCreateFileCommentBody,
