@@ -291,6 +291,10 @@ touch events, including scrolling from the gutter; programmatic callback calls
 are insufficient evidence. The local harness includes a mixed range fixture, a
 5,000-line fixture and an explicit independent second surface.
 
+The same command checks every code size a host can choose: the line height, a jump to
+a line, the end of a long file, comments, selected lines, and a new size while a file
+is open.
+
 Run `pnpm test:visual` for desktop reverse drag, no composer before release,
 typed-body preservation when changing endpoints, and range save/export. Use an
 isolated development profile for manual checks. Compare `pnpm bench:performance`
