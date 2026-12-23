@@ -30,10 +30,8 @@ import {
 } from "./surface-pierre-renderer.js";
 import { createLineRangeSelectedMessage } from "./surface-outbound.js";
 import { createPreviewSnapshot } from "./surface-preview-snapshot.js";
-import {
-  surfaceVirtualFileMetrics,
-  type SurfaceAnnotationMetadata
-} from "./surface-pierre-renderer.js";
+import type { SurfaceAnnotationMetadata } from "./surface-pierre-renderer.js";
+import { useSurfaceCodeLayout } from "./surface-code-layout.js";
 import { diffSurfaceStyle } from "./surface-style.js";
 
 import { createSurfaceTouchSelection, MOVE_SLOP_PX } from "./surface-touch-selection.js";
@@ -76,6 +74,7 @@ export function DiffSurfaceApp({
   readonly state: DiffSurfaceAppState;
 }): React.JSX.Element {
   const surfaceNodeRef = useRef<HTMLElement | null>(null);
+  const contentRef = useRef<HTMLDivElement | null>(null);
   const [virtualizer] = useState(
     () =>
       new DiffsVirtualizer({
@@ -89,7 +88,8 @@ export function DiffSurfaceApp({
       surfaceNodeRef.current = node;
 
       if (node) {
-        virtualizer.setup(node);
+        // The list follows the size of this element to know how far it can scroll.
+        virtualizer.setup(node, contentRef.current ?? undefined);
         return;
       }
 
@@ -165,6 +165,11 @@ export function DiffSurfaceApp({
     [annotations, canonicalModel, parsedModel, state.ignoreWhitespace]
   );
   const model = whitespaceDisplay.model;
+  const { metrics, onPostRender, revealLine } = useSurfaceCodeLayout(
+    surfaceNodeRef,
+    virtualizer,
+    state.theme.fontSizePx
+  );
   const selection = useSurfaceSelection(surfaceNodeRef, state, model, onSurfaceMessage);
   const scrollTo = state.scrollTo;
   const options = useMemo(
@@ -172,11 +177,19 @@ export function DiffSurfaceApp({
       createSurfaceFileDiffOptions<SurfaceAnnotationMetadata>({
         diffMode: state.diffMode,
         ...selection.options,
+        onPostRender,
         readOnly,
         resolvedTheme: state.theme.scheme,
         wrapLines: state.wrapLines
       }),
-    [readOnly, selection.options, state.diffMode, state.theme.scheme, state.wrapLines]
+    [
+      onPostRender,
+      readOnly,
+      selection.options,
+      state.diffMode,
+      state.theme.scheme,
+      state.wrapLines
+    ]
   );
 
   useEffect(() => {
@@ -190,49 +203,10 @@ export function DiffSurfaceApp({
     // The host is told once per file state, not on every callback change.
   }, [readOnly, state.diffHash, model]);
 
-  useEffect(() => {
-    if (!scrollTo) {
-      return undefined;
-    }
-
-    const targetScroll = scrollTo;
-    let animationFrameId: number | undefined;
-    let attempts = 0;
-
-    function revealScrollTarget(): void {
-      const target = document.querySelector<HTMLElement>(
-        scrollTargetSelector(targetScroll)
-      );
-
-      if (target) {
-        target.scrollIntoView({ block: "center", inline: "nearest" });
-        return;
-      }
-
-      const surface = surfaceNodeRef.current;
-
-      if (surface && surface.scrollHeight > surface.clientHeight) {
-        surface.scrollTo({
-          behavior: "instant",
-          top: Math.max(0, (targetScroll.line - 1) * surfaceVirtualFileMetrics.lineHeight)
-        });
-      }
-
-      attempts += 1;
-
-      if (attempts < 30) {
-        animationFrameId = window.requestAnimationFrame(revealScrollTarget);
-      }
-    }
-
-    revealScrollTarget();
-
-    return () => {
-      if (animationFrameId !== undefined) {
-        window.cancelAnimationFrame(animationFrameId);
-      }
-    };
-  }, [state.diffHash, state.diffMode, state.path, scrollTo?.line, scrollTo?.side]);
+  useEffect(
+    () => (scrollTo ? revealLine(scrollTo) : undefined),
+    [state.diffHash, state.diffMode, state.path, scrollTo?.line, scrollTo?.side]
+  );
 
   return (
     <div className="diff-surface-frame" style={diffSurfaceStyle(state.theme)}>
@@ -247,52 +221,54 @@ export function DiffSurfaceApp({
         ref={setSurfaceRef}
         style={selection.barHeight ? { paddingBottom: selection.barHeight } : undefined}
       >
-        {state.showFileHeader ? (
-          <header className="diff-surface__header">
-            <div className="diff-surface__path">{state.path}</div>
-          </header>
-        ) : null}
-        {whitespaceDisplay.notice ? (
-          <p className="diff-surface__notice" role="status">
-            {whitespaceNoticeText[whitespaceDisplay.notice]}
-          </p>
-        ) : null}
-        {model.kind === "fallback" ? (
-          <section className="diff-surface__fallback" role="status">
-            <strong>{model.title}</strong>
-            {model.detail.length > 0 ? <pre>{model.detail}</pre> : null}
-            {model.hint ? (
-              <p className="diff-surface__fallback-hint">{model.hint}</p>
-            ) : null}
-          </section>
-        ) : (
-          <VirtualizerContext.Provider value={virtualizer}>
-            <section
-              className="diff-surface__diff"
-              data-diff-layout={state.diffMode}
-              data-renderer="pierre"
-              data-visual-theme={state.theme.scheme}
-              key={`${state.path}:${state.diffHash}:${state.diffMode}`}
-            >
-              <FileDiff
-                className="diff-surface__pierre-file"
-                disableWorkerPool
-                fileDiff={model.fileDiff}
-                key={model.fileDiff.cacheKey ?? `${state.path}:${state.diffMode}`}
-                lineAnnotations={annotations}
-                metrics={surfaceVirtualFileMetrics}
-                options={options}
-                selectedLines={selection.lines}
-                renderAnnotation={(annotation) => (
-                  <SurfaceAnnotation
-                    annotation={annotation}
-                    onSurfaceMessage={selection.onMessage}
-                  />
-                )}
-              />
+        <div ref={contentRef}>
+          {state.showFileHeader ? (
+            <header className="diff-surface__header">
+              <div className="diff-surface__path">{state.path}</div>
+            </header>
+          ) : null}
+          {whitespaceDisplay.notice ? (
+            <p className="diff-surface__notice" role="status">
+              {whitespaceNoticeText[whitespaceDisplay.notice]}
+            </p>
+          ) : null}
+          {model.kind === "fallback" ? (
+            <section className="diff-surface__fallback" role="status">
+              <strong>{model.title}</strong>
+              {model.detail.length > 0 ? <pre>{model.detail}</pre> : null}
+              {model.hint ? (
+                <p className="diff-surface__fallback-hint">{model.hint}</p>
+              ) : null}
             </section>
-          </VirtualizerContext.Provider>
-        )}
+          ) : (
+            <VirtualizerContext.Provider value={virtualizer}>
+              <section
+                className="diff-surface__diff"
+                data-diff-layout={state.diffMode}
+                data-renderer="pierre"
+                data-visual-theme={state.theme.scheme}
+                key={`${state.path}:${state.diffHash}:${state.diffMode}`}
+              >
+                <FileDiff
+                  className="diff-surface__pierre-file"
+                  disableWorkerPool
+                  fileDiff={model.fileDiff}
+                  key={model.fileDiff.cacheKey ?? `${state.path}:${state.diffMode}`}
+                  lineAnnotations={annotations}
+                  metrics={metrics}
+                  options={options}
+                  selectedLines={selection.lines}
+                  renderAnnotation={(annotation) => (
+                    <SurfaceAnnotation
+                      annotation={annotation}
+                      onSurfaceMessage={selection.onMessage}
+                    />
+                  )}
+                />
+              </section>
+            </VirtualizerContext.Provider>
+          )}
+        </div>
       </main>
       {selection.range ? (
         <div
@@ -318,12 +294,6 @@ export function DiffSurfaceApp({
       ) : null}
     </div>
   );
-}
-
-function scrollTargetSelector({ line, side }: DiffSurfaceScrollTarget): string {
-  const sideSelector = side === "additions" ? "[data-additions]" : "[data-deletions]";
-
-  return `${sideSelector} [data-column-number="${String(line)}"], [data-column-number="${String(line)}"]`;
 }
 
 function lineTextFromFileDiff(

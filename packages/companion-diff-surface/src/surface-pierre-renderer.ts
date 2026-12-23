@@ -76,14 +76,20 @@ const maxTokenizedLineLength = 4_000;
 
 registerIntellijIslandsDiffThemes();
 
-export const surfaceVirtualFileMetrics = {
-  diffHeaderHeight: 0,
-  hunkLineCount: 50,
-  lineHeight: 22,
-  paddingBottom: 48,
-  paddingTop: 0,
-  spacing: 8
-} as const satisfies VirtualFileMetrics;
+export function surfaceCodeLineHeightPx(fontSizePx: number): number {
+  return Math.round((fontSizePx * 22) / 13);
+}
+
+export function surfaceVirtualFileMetrics(fontSizePx: number): VirtualFileMetrics {
+  return {
+    diffHeaderHeight: 0,
+    hunkLineCount: 50,
+    lineHeight: surfaceCodeLineHeightPx(fontSizePx),
+    paddingBottom: 48,
+    paddingTop: 0,
+    spacing: 8
+  };
+}
 
 const diffSurfaceUnsafeCSS = `
 [data-interactive-line-numbers] [data-column-number] {
@@ -97,7 +103,7 @@ const diffSurfaceUnsafeCSS = `
   --diffs-font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
   --diffs-header-font-family: "IBM Plex Sans", ui-sans-serif, system-ui, sans-serif;
   --diffs-font-size: var(--diff-surface-code-size, 13px);
-  --diffs-line-height: 22px;
+  --diffs-line-height: var(--diff-surface-code-line-height, 22px);
   --diffs-font-features: "zero" 1, "ss02" 1;
   --diffs-light: var(--diff-fg, #080808);
   --diffs-light-bg: var(--diff-bg, #ffffff);
@@ -203,6 +209,7 @@ export function createSurfacePierreRenderModel(
 
 export function createSurfaceFileDiffOptions<LAnnotation = undefined>({
   diffMode,
+  onPostRender,
   onLineNumberClick,
   onLineSelectionStart,
   onLineSelectionChange,
@@ -213,6 +220,7 @@ export function createSurfaceFileDiffOptions<LAnnotation = undefined>({
 }: {
   readonly diffMode: DiffSurfaceMode;
   readonly readOnly?: boolean;
+  readonly onPostRender?: FileDiffOptions<LAnnotation, undefined>["onPostRender"];
   readonly onLineNumberClick?: FileDiffOptions<
     LAnnotation,
     undefined
@@ -233,6 +241,7 @@ export function createSurfaceFileDiffOptions<LAnnotation = undefined>({
   readonly wrapLines: boolean;
 }): FileDiffOptions<LAnnotation, undefined> {
   return {
+    ...(onPostRender ? { onPostRender } : {}),
     collapsedContextThreshold: 1,
     diffIndicators: "bars",
     diffStyle: diffMode,

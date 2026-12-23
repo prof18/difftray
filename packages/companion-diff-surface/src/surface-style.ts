@@ -1,6 +1,7 @@
 import type { CSSProperties } from "react";
 
 import type { DiffSurfaceThemeTokens } from "./surface-bridge.js";
+import { surfaceCodeLineHeightPx } from "./surface-pierre-renderer.js";
 
 type DiffChromeTokens = {
   readonly addBackgroundStrong: string;
@@ -28,6 +29,8 @@ export function diffSurfaceStyle(theme: DiffSurfaceThemeTokens): CSSProperties {
   return {
     "--diff-surface-accent": theme.accent,
     "--diff-surface-bg": theme.background,
+    "--diff-surface-code-line-height": `${String(surfaceCodeLineHeightPx(theme.fontSizePx))}px`,
+    "--diff-surface-code-size": `${String(theme.fontSizePx)}px`,
     "--diff-surface-fg": theme.foreground,
     "--diff-surface-muted": theme.foregroundMuted,
     "--diff-add-bg": theme.addedBackground,
