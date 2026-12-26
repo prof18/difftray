@@ -295,6 +295,9 @@ The same command checks every code size a host can choose: the line height, a ju
 a line, the end of a long file, comments, selected lines, and a new size while a file
 is open.
 
+It also checks that the first visible line stays at its place when the diff switches
+between split and unified or gets a new width.
+
 Run `pnpm test:visual` for desktop reverse drag, no composer before release,
 typed-body preservation when changing endpoints, and range save/export. Use an
 isolated development profile for manual checks. Compare `pnpm bench:performance`

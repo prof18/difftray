@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createServer } from "vite";
 
 import { checkCodeSize } from "./browser-code-size.mjs";
+import { checkDiffMode } from "./browser-diff-mode.mjs";
 
 const require = createRequire(
   new URL("../../../apps/desktop/package.json", import.meta.url)
@@ -274,6 +275,7 @@ try {
   });
   await checkTouchComments(browser, url);
   await checkCodeSize(browser, url);
+  await checkDiffMode(browser, url);
   await checkBuiltBundle(browser);
 
   assert(
