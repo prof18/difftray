@@ -80,6 +80,9 @@ export function surfaceCodeLineHeightPx(fontSizePx: number): number {
   return Math.round((fontSizePx * 22) / 13);
 }
 
+/** The space above the first row of code. */
+export const surfaceCodePaddingTopPx = 6;
+
 export function surfaceVirtualFileMetrics(fontSizePx: number): VirtualFileMetrics {
   return {
     diffHeaderHeight: 0,
@@ -125,7 +128,7 @@ const diffSurfaceUnsafeCSS = `
   --diffs-bg-addition-emphasis-override: var(--diff-add-bg-strong, rgba(115, 189, 121, 0.18));
   --diffs-bg-deletion-override: var(--diff-del-bg, #c6625b);
   --diffs-bg-deletion-emphasis-override: var(--diff-del-bg-strong, rgba(255, 122, 112, 0.18));
-  --diffs-gap-block: 6px;
+  --diffs-gap-block: ${String(surfaceCodePaddingTopPx)}px;
   --diffs-gap-inline: 8px;
 }
 
