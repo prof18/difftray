@@ -168,7 +168,8 @@ export function DiffSurfaceApp({
   const { metrics, onPostRender, revealLine } = useSurfaceCodeLayout(
     surfaceNodeRef,
     virtualizer,
-    state.theme.fontSizePx
+    state.theme.fontSizePx,
+    state.diffMode
   );
   const selection = useSurfaceSelection(surfaceNodeRef, state, model, onSurfaceMessage);
   const scrollTo = state.scrollTo;
@@ -205,7 +206,7 @@ export function DiffSurfaceApp({
 
   useEffect(
     () => (scrollTo ? revealLine(scrollTo) : undefined),
-    [state.diffHash, state.diffMode, state.path, scrollTo?.line, scrollTo?.side]
+    [state.diffHash, state.path, scrollTo?.line, scrollTo?.side]
   );
 
   return (
@@ -247,13 +248,13 @@ export function DiffSurfaceApp({
                 data-diff-layout={state.diffMode}
                 data-renderer="pierre"
                 data-visual-theme={state.theme.scheme}
-                key={`${state.path}:${state.diffHash}:${state.diffMode}`}
+                key={`${state.path}:${state.diffHash}`}
               >
                 <FileDiff
                   className="diff-surface__pierre-file"
                   disableWorkerPool
                   fileDiff={model.fileDiff}
-                  key={model.fileDiff.cacheKey ?? `${state.path}:${state.diffMode}`}
+                  key={model.fileDiff.cacheKey ?? state.path}
                   lineAnnotations={annotations}
                   metrics={metrics}
                   options={options}
