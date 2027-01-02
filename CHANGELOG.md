@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.0.22 - 2027-01-02
+
+### Improved
+
+- Connections from your phone can use a newer encryption that makes new keys for every
+  connection. Phones that are already paired keep working, without pairing again.
+
 ## 0.0.21 - 2026-12-09
 
 ### Added
